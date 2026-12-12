@@ -166,10 +166,9 @@ Están en la constante `DAYS`. Son de un entrenador: no las cambies por tu
 cuenta ni "optimices" nada. Solo las cambia el usuario, pidiéndolo
 explícitamente.
 
-**El 12/12/2026 el usuario reescribió la rutina desde una libreta suya.** Los
-Días 1-4 ya están puestos; el **Día 5 sigue siendo el original y está
-pendiente** de su foto. Hasta entonces no cuadra con el resto: no lo
-"arregles" por tu cuenta.
+**El 12/12/2026 el usuario reescribió entera la rutina desde una libreta
+suya.** Los cinco días de abajo son los vigentes. Ya no queda nada del
+reparto anterior.
 
 - Día 1 — Pecho + Bíceps + Hombro (8 ejercicios, 23 series): fondos en
   paralelas → press inclinado con barra → press plano en máquina → press
@@ -194,10 +193,12 @@ pendiente** de su foto. Hasta entonces no cuadra con el resto: no lo
   salía vacía. Todo el día de pierna usa "Pierna", incluida `hip-abduction`,
   que también es un ejercicio de glúteo. Si añades otro ejercicio de glúteo
   o de isquio a ese día, ponle "Pierna" o añade la clave a `WARMUP`.
-- Al quitar el peso muerto rumano la rutina se quedó sin extensión de cadera
-  con isquio en estiramiento (el curl femoral cubre solo la flexión de
-  rodilla). Se le comentó al usuario para que lo consulte con su entrenador;
-  no lo compenses por tu cuenta metiendo ejercicios.
+- `seated-leg-curl` tenía el mismo problema que `hip-thrust`: venía del
+  catálogo ampliado con `muscleGroup: "Isquiotibiales"`, que tampoco es clave
+  de `WARMUP`. Pasó a "Pierna" al entrar en el Día 5. **Revisa siempre el
+  `muscleGroup` de un ejercicio del catálogo ampliado antes de meterlo en
+  `DAYS`**: los del catálogo usan grupos finos (Glúteo, Isquiotibiales,
+  Cuádriceps…) y los de la rutina usan los gruesos de `WARMUP`.
 - Día 4 — Pecho + Bíceps + Hombro (7 ejercicios): press plano convergente →
   press inclinado con barra → pec deck → elevación lateral en polea → reverse
   pec deck → curl inclinado con mancuernas → curl predicador. **Ya no replica
@@ -205,6 +206,16 @@ pendiente** de su foto. Hasta entonces no cuadra con el resto: no lo
   el resto son variantes distintas del mismo patrón (máquina convergente en
   vez de fondos, pec deck en vez de press plano, laterales en polea en vez de
   mancuerna, y los otros dos curls).
+- Día 5 — Espalda + Tríceps + Pierna (8 ejercicios, 20 series): jalón neutro →
+  remo unilateral en polea → press francés → extensión de tríceps sobre la
+  cabeza → extensión de cuádriceps → curl femoral sentado → peso muerto
+  rumano → gemelos. El rumano salió del Día 3 (lo sustituyó el hip thrust) y
+  reapareció aquí, así que la rutina no se queda sin bisagra de cadera.
+  El remo unilateral, el press francés y la extensión de tríceps se repiten
+  del Día 2 a propósito: así los pidió. En los días con dos sesiones del
+  mismo músculo, la segunda lleva menos series (el bloque de tríceps es 3+3
+  en el Día 2 y 3+2 en el Día 5).
+- Total semanal: 98 series (23 + 19 + 17 + 19 + 20).
 - **El press militar ya está permitido.** El prompt original decía "no añadir
   press militar salvo que posteriormente se solicite"; lo solicitó el
   12/12/2026 y está en el Día 1 como `overhead-press`. La regla anterior de

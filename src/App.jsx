@@ -522,7 +522,6 @@ const EXERCISES = {
   },
   "triceps-pressdown": {
     id: "triceps-pressdown",
-    inRoutine: true,
     name: "Pressdown en polea",
     short: "Pressdown",
     muscleGroup: "Tríceps",
@@ -553,7 +552,6 @@ const EXERCISES = {
   },
   "unilateral-triceps-extension": {
     id: "unilateral-triceps-extension",
-    inRoutine: true,
     name: "Extensión unilateral de tríceps",
     short: "Extensión unilateral",
     muscleGroup: "Tríceps",
@@ -808,7 +806,6 @@ const EXERCISES = {
   },
   "machine-row": {
     id: "machine-row",
-    inRoutine: true,
     name: "Remo en máquina",
     short: "Remo máquina",
     muscleGroup: "Espalda",
@@ -968,6 +965,7 @@ const EXERCISES = {
   },
   "romanian-deadlift": {
     id: "romanian-deadlift",
+    inRoutine: true,
     name: "Peso muerto rumano",
     short: "Peso muerto rumano",
     muscleGroup: "Pierna",
@@ -1667,9 +1665,10 @@ const EXERCISES = {
   },
   "seated-leg-curl": {
     id: "seated-leg-curl",
+    inRoutine: true,
     name: "Curl femoral sentado en máquina",
     short: "Curl femoral sentado",
-    muscleGroup: "Isquiotibiales",
+    muscleGroup: "Pierna",
     primary: ["Isquiotibiales"],
     secondary: [],
     howTo: "Aislamiento de isquios sentado, buena alternativa al curl tumbado con distinto ángulo de trabajo.",
@@ -2096,14 +2095,15 @@ const DAYS = [
   {
     id: "d5",
     label: "Día 5",
-    title: "Tríceps + Espalda + Pierna",
+    title: "Espalda + Tríceps + Pierna",
     slots: [
-      { ex: "triceps-pressdown", sets: 3, repRange: [6, 10], rir: [1, 0, 0], rest: 120, restLabel: "2 min" },
-      { ex: "unilateral-triceps-extension", sets: 2, repRange: [8, 12], rir: [1, 0], rest: 105, restLabel: "1,5-2 min" },
       { ex: "pullup-neutral-pulldown", sets: 3, repRange: [6, 10], rir: [1, 0, 0], rest: 165, restLabel: "2,5-3 min" },
-      { ex: "machine-row", sets: 3, repRange: [6, 10], rir: [1, 0, 0], rest: 165, restLabel: "2,5-3 min" },
+      { ex: "unilateral-cable-row", sets: 2, repRange: [8, 12], rir: [1, 0], rest: 120, restLabel: "2 min" },
+      { ex: "skull-crusher", sets: 3, repRange: [6, 10], rir: [1, 0, 0], rest: 120, restLabel: "2 min" },
+      { ex: "overhead-triceps-extension", sets: 2, repRange: [8, 12], rir: [1, 0], rest: 105, restLabel: "1,5-2 min" },
       { ex: "leg-extension", sets: 2, repRange: [8, 12], rir: [1, 0], rest: 105, restLabel: "1,5-2 min" },
-      { ex: "lying-leg-curl", sets: 2, repRange: [8, 12], rir: [1, 0], rest: 105, restLabel: "1,5-2 min" },
+      { ex: "seated-leg-curl", sets: 2, repRange: [8, 12], rir: [1, 0], rest: 105, restLabel: "1,5-2 min" },
+      { ex: "romanian-deadlift", sets: 3, repRange: [6, 10], rir: [2, 1, 1], rest: 180, restLabel: "3 min" },
       { ex: "calf-raise", sets: 3, repRange: [8, 12], rir: [1, 0, 0], rest: 105, restLabel: "1,5-2 min" },
     ],
   },
