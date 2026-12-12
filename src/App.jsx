@@ -2692,7 +2692,9 @@ function weekOf(dateISO) {
   return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
 }
 /* Plan por defecto: Día 1-5 de lunes a viernes, fin de semana libre. */
-const DEFAULT_WEEK = ["d1", "d2", "d3", "d4", "d5", null, null];
+/* Lun-Mié: días 1-3. Jueves descanso. Vie-Sáb: días 4-5. Domingo descanso.
+   El índice 0 es lunes (ver el cálculo de `dow` abajo). */
+const DEFAULT_WEEK = ["d1", "d2", "d3", null, "d4", "d5", null];
 function dayIdFor(dateISO, schedule) {
   if (schedule && Object.prototype.hasOwnProperty.call(schedule, dateISO)) return schedule[dateISO];
   const dow = (fromISO(dateISO).getDay() + 6) % 7;

@@ -219,6 +219,15 @@ reparto anterior.
   mismo músculo, la segunda lleva menos series (el bloque de tríceps es 3+3
   en el Día 2 y 3+2 en el Día 5).
 - Total semanal: 98 series (23 + 19 + 17 + 19 + 20).
+- **Reparto semanal** (`DEFAULT_WEEK`, índice 0 = lunes): lunes Día 1, martes
+  Día 2, miércoles Día 3, **jueves descanso**, viernes Día 4, sábado Día 5,
+  **domingo descanso**. Lo fijó el usuario el 12/12/2026. `DEFAULT_WEEK` es
+  solo el valor por defecto: lo que el usuario asigne a una fecha concreta
+  desde "Cambiar" en el calendario se guarda en `schedule` (dentro de
+  `K_CFG`) y manda sobre esto.
+- El objetivo calórico de la pestaña Dieta se deriva de `dayIdFor`, así que
+  cambiar `DEFAULT_WEEK` cambia también qué días son de entreno y cuáles de
+  descanso a efectos de nutrición. No hay que tocar nada aparte.
 - **El press militar ya está permitido.** El prompt original decía "no añadir
   press militar salvo que posteriormente se solicite"; lo solicitó el
   12/12/2026 y está en el Día 1 como `overhead-press`. La regla anterior de
