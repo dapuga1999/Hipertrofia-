@@ -1,4 +1,14 @@
-# Hipertrofia — contexto del proyecto
+# Pryme — contexto del proyecto
+
+La app se llama **Pryme** desde el 12/12/2026 (antes "Hipertrofia"). El
+cambio es solo de cara al usuario: título, manifest e iconos. **Las claves de
+localStorage siguen siendo `hipertrofia:*` y el repo sigue llamándose
+`Hipertrofia-` a propósito** — renombrar las claves borraría todo el historial
+del usuario, y renombrar el repo cambiaría la URL de GitHub Pages y rompería
+el icono que ya tiene instalado en la pantalla de inicio. No los "unifiques".
+El logo (`public/icon-512.png`, `icon-192.png`, `apple-touch-icon.png`) lo dio
+el usuario; se recortó su margen negro para que vaya a sangre, porque iOS
+aplica su propio redondeo encima.
 
 App personal de entrenamiento de hipertrofia. Uso real: en el gimnasio, en un
 iPhone, instalada en la pantalla de inicio. Todo lo demás es secundario.
