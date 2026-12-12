@@ -48,6 +48,75 @@ Publicado en `https://dapuga1999.github.io/Hipertrofia-`.
 - Límite de ~5 MB en localStorage. Los GIFs se guardan en base64, así que
   cuidado al añadir funciones que escriban mucho.
 
+## Pérdida de datos: lo que pasó el 12/12/2026 y cómo se evita
+
+El usuario **perdió todas sus cargas**. Causa: tuvo que borrar el icono de la
+pantalla de inicio y volver a añadirlo para ver una versión nueva. En iOS, una
+web instalada en la pantalla de inicio guarda su `localStorage` en un
+contenedor propio, separado del Safari normal, y **al borrar el icono iOS borra
+ese contenedor**. No fue un fallo del código, pero sí lo provocó que la app no
+se actualizara sola.
+
+Tres cosas salieron de ahí, y ninguna se puede quitar sin reintroducir el
+problema:
+
+1. **Copia de seguridad** (`dumpAll`/`restoreAll`/`exportarCopia`,
+   `BackupPanel`, lo primero de Perfil tras Apariencia). Es la única red que
+   puede haber sin backend. Barre `localStorage` **por prefijo `hipertrofia:`**,
+   no por una lista de claves: así una clave nueva entra en la copia sola, sin
+   que nadie se acuerde de añadirla. Guarda el valor **en crudo**, sin
+   reparsear, para que el viaje de ida y vuelta no altere nada. Al importar
+   recarga la página en vez de repoblar la docena de estados a mano.
+   Verificado con las 12 claves: exporta todas y vuelven idénticas byte a byte.
+   El export intenta primero `navigator.share` con un `File` porque **iOS en
+   standalone ignora el atributo `download`** y abre el JSON en una pestaña, sin
+   forma de guardarlo; con la hoja de compartir sí sale "Guardar en Archivos".
+2. **Actualización automática** (script del `<head>` en `index.html`).
+   **`registration.update()` NO basta**, y es la trampa evidente: el navegador
+   solo instala un service worker nuevo si el contenido de `sw.js` cambió, y
+   `sw.js` es estático — la app puede llevar veinte versiones de diferencia y
+   el SW ser byte a byte el mismo. Comprobado sirviendo dos builds de verdad:
+   con `update()` solo, la versión nueva no llegaba nunca. Lo que sí cambia en
+   cada build es el **hash del bundle**, así que se compara el bundle al que
+   apunta el `index.html` del servidor con el que la página tiene cargado, y si
+   difieren se recarga. Se comprueba al arrancar, al volver a primer plano y
+   una vez por hora.
+   - Si el regex no encuentra el patrón, **no se recarga**: mejor quedarse en la
+     versión vieja que arriesgar un bucle.
+   - `sessionStorage["pryme:recargado-por"]` guarda el bundle por el que ya se
+     recargó una vez, para no insistir si tras la recarga sigue sin estar.
+   - El `controllerchange` solo recarga si **había** controlador: en la primera
+     instalación el `clients.claim()` lo dispararía y se vería una recarga
+     espuria nada más abrir la app por primera vez.
+   - Recargar es seguro: cada serie se guarda al pulsar "Guardar serie" y la
+     sesión en curso se persiste en cada cambio.
+3. Lo de abajo, sobre el historial y el rango de repeticiones.
+
+## El historial NO se indexa por rango de repeticiones
+
+- `findDayEntry(list, dateISO)` es el único sitio por donde se busca lo
+  registrado de un ejercicio en una fecha, y busca **por fecha y ejercicio**.
+- Antes la clave era `fecha:ejercicio:min-max` y los tres sitios que leen el
+  historial (`slotProgress`, los inputs de `WorkoutScreen` y el guardado)
+  filtraban por el rango del slot. **Cambiar el rango de reps de un ejercicio
+  en `DAYS` —algo que pasa cada vez que el usuario reescribe la rutina— dejaba
+  sus cargas sin encontrar y la rutina las mostraba como "(-)"**. Los datos
+  seguían en `localStorage`; solo se habían vuelto invisibles. No vuelvas a
+  meter el rango en la clave: sigue guardándose dentro de la entrada porque
+  `getProgression` lo usa, pero no identifica nada.
+- Si por el fallo quedaron dos entradas del mismo día y ejercicio con rangos
+  distintos, `findDayEntry` devuelve la más completa. Al guardar se reutiliza
+  el id de la entrada que ya hubiera, incluidos los del formato antiguo, así
+  que no hace falta migrar nada ni se crean duplicados nuevos.
+- **`updateSet` parte de las series que se VEN (`sets`), no de
+  `s.entries[key]` en crudo.** La sesión en curso puede estar vacía aunque haya
+  datos (se rellenan desde el historial al volver a un ejercicio ya entrenado,
+  o después de que la app se recargue). Partiendo de la sesión cruda, tocar
+  cualquier campo construía un array de series VACÍAS y escribía solo la
+  tocada: pulsar "Editar" en una serie guardada **vaciaba las tres** y dejaba
+  "Guardar serie" bloqueado por falta de repeticiones. Se detectó pulsando los
+  botones en el navegador; leyendo el código no saltaba a la vista.
+
 ## Catálogo de ejercicios y sustituciones
 
 - `EXERCISES` tiene ~90 ejercicios fijos (pecho, espalda, hombro, bíceps,
@@ -424,7 +493,6 @@ npm run preview      # sirve dist/ para revisarlo
 - Ilustraciones por ejercicio en `public/images/animations/<id>.webp` o
   `poses/<id>-start.webp` + `-peak.webp` (la app alterna las dos poses).
   Identificadores en `public/images/README.md`.
-- Exportar/importar el historial desde la propia app (ahora solo por consola).
 - Notificación de fin de descanso con la app cerrada (requiere Capacitor).
 
 ## Cómo trabajar aquí

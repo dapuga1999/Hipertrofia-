@@ -128,8 +128,85 @@
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
     <script>
+      /* Actualización automática.
+
+         Sin esto, en iOS la app en la pantalla de inicio casi nunca se cierra
+         de verdad: se queda suspendida y al volver sigue ejecutando el JS del
+         día que se instaló, sin pedir un index.html nuevo. El 12/12/2026 el
+         usuario tuvo que BORRAR el icono y volver a añadirlo para ver una
+         versión nueva, y al borrarlo iOS se llevó por delante todos sus datos,
+         porque una web instalada guarda su localStorage en un contenedor
+         propio. Que la app se actualice sola es, además de comodidad, lo que
+         evita que a nadie se le ocurra reinstalarla.
+
+         Recargar es seguro: cada serie se guarda al pulsar "Guardar serie" y
+         la sesión en curso se persiste en cada cambio. */
       if ("serviceWorker" in navigator) {
-        window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js"));
+        window.addEventListener("load", async () => {
+          const reg = await navigator.serviceWorker.register("./sw.js");
+
+          /* OJO: `reg.update()` NO basta por sí solo. El navegador solo instala
+             un service worker nuevo si el contenido de sw.js cambió, y sw.js es
+             un archivo estático que no se toca de un build a otro: la app puede
+             llevar veinte versiones de diferencia y el service worker seguir
+             siendo byte a byte el mismo. Comprobado: con este mecanismo solo,
+             la versión nueva no llegaba nunca.
+
+             Lo que sí cambia en cada build es el nombre del bundle, que Vite
+             sella con un hash de contenido. Así que se compara el bundle al que
+             apunta el index.html del servidor con el que esta página tiene
+             cargado. Si no coinciden, hay versión nueva. */
+          const bundleRemoto = async () => {
+            const res = await fetch("./index.html?v=" + Date.now(), { cache: "no-store" });
+            const html = await res.text();
+            const m = html.match(/src="[^"]*\/(index-[^"\/]+\.js)"/);
+            return m ? m[1] : null;
+          };
+          const bundlesLocales = () =>
+            [...document.querySelectorAll("script[src]")].map((s) => s.getAttribute("src").split("/").pop());
+
+          const buscar = async () => {
+            reg.update().catch(() => {});
+            try {
+              const remoto = await bundleRemoto();
+              // Sin patrón reconocible no se toca nada: mejor quedarse en la
+              // versión vieja que arriesgar un bucle de recargas.
+              if (!remoto || bundlesLocales().includes(remoto)) return;
+              /* Guardia contra el bucle: si ya se recargó una vez apuntando a
+                 este mismo bundle y seguimos sin tenerlo (caché intermedia,
+                 despliegue a medias), no se insiste. */
+              if (sessionStorage.getItem("pryme:recargado-por") === remoto) return;
+              sessionStorage.setItem("pryme:recargado-por", remoto);
+              window.location.reload();
+            } catch (e) {
+              /* Sin conexión. Es lo normal en un gimnasio con mala cobertura:
+                 no es un error, simplemente no toca actualizar ahora. */
+            }
+          };
+
+          buscar();
+          // Al volver a primer plano, que es cuando el usuario abre la app.
+          document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible") buscar();
+          });
+          // Y una vez por hora si se queda abierta.
+          setInterval(buscar, 60 * 60 * 1000);
+        });
+
+        /* Cuando el service worker nuevo toma el control, el JS en memoria es
+           el viejo: hay que recargar para estrenarlo. El guardia evita el
+           bucle de recargas si algo hiciera cambiar el controlador dos veces. */
+        let recargando = false;
+        /* En la PRIMERA instalación no había controlador, y el clients.claim()
+           del service worker nuevo dispararía una recarga nada más abrir la app
+           por primera vez. Ahí no hay nada que estrenar: la página ya es la
+           última. Solo se recarga cuando se RELEVA a un controlador anterior. */
+        const habiaControlador = !!navigator.serviceWorker.controller;
+        navigator.serviceWorker.addEventListener("controllerchange", () => {
+          if (recargando || !habiaControlador) return;
+          recargando = true;
+          window.location.reload();
+        });
       }
     </script>
   </body>

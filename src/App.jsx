@@ -2288,6 +2288,79 @@ async function loadKey(key, fallback) {
     return fallback;
   }
 }
+/* ----------------------------------------------------------------------------
+   COPIA DE SEGURIDAD
+
+   localStorage es TODO lo que tiene esta app. En iOS, una web añadida a la
+   pantalla de inicio guarda sus datos en un contenedor propio, separado del
+   Safari normal, y **al borrar el icono iOS borra ese contenedor**: el
+   12/12/2026 el usuario quitó y volvió a poner el acceso directo para forzar
+   una actualización y perdió todas las cargas. No hay backend que lo evite, así
+   que la única red es poder sacar los datos a un archivo y volver a meterlos.
+
+   Se barre por prefijo en vez de recorrer una lista de claves a mano: una clave
+   nueva entra en la copia sola, sin que nadie se acuerde de añadirla aquí.
+   Se guarda el valor EN CRUDO (el string tal cual), no reparseado, para que el
+   viaje de ida y vuelta no pueda alterar nada.
+   -------------------------------------------------------------------------- */
+const K_PREFIX = "hipertrofia:";
+
+function dumpAll() {
+  const data = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith(K_PREFIX)) data[k] = localStorage.getItem(k);
+  }
+  return { app: "pryme", formato: 1, fecha: new Date().toISOString(), data };
+}
+
+function restoreAll(obj) {
+  if (!obj || obj.app !== "pryme" || !obj.data) throw new Error("Ese archivo no es una copia de Pryme.");
+  const claves = Object.keys(obj.data).filter((k) => k.startsWith(K_PREFIX));
+  if (!claves.length) throw new Error("La copia está vacía.");
+  claves.forEach((k) => localStorage.setItem(k, obj.data[k]));
+  return claves.length;
+}
+
+/* Cuántas sesiones hay dentro, para que el botón no sea un salto de fe. */
+function resumenCopia() {
+  try {
+    const log = JSON.parse(localStorage.getItem("hipertrofia:log:v1") || "{}");
+    const ejercicios = Object.keys(log).length;
+    const sesiones = Object.values(log).reduce((a, l) => a + (l ? l.length : 0), 0);
+    return { ejercicios, sesiones };
+  } catch {
+    return { ejercicios: 0, sesiones: 0 };
+  }
+}
+
+async function exportarCopia() {
+  /* La fecha se calcula aquí y no con todayISO(): esa constante se declara más
+     abajo en el archivo y referenciarla desde aquí depende de que nadie llame a
+     esta función durante la evaluación del módulo. */
+  const nombre = `pryme-copia-${new Date().toISOString().slice(0, 10)}.json`;
+  const blob = new Blob([JSON.stringify(dumpAll())], { type: "application/json" });
+  /* iOS en modo standalone ignora el atributo `download` y abre el JSON en una
+     pestaña, desde donde no hay manera de guardarlo. Con la hoja de compartir
+     sí sale "Guardar en Archivos", así que se intenta esa primero. */
+  const file = new File([blob], nombre, { type: "application/json" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: nombre });
+      return "guardada";
+    } catch (e) {
+      if (e && e.name === "AbortError") return "cancelada";
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = nombre;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  return "guardada";
+}
+
 async function saveKey(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
@@ -3054,11 +3127,27 @@ function thumbUrl(videos, exId) {
 }
 
 /* --- PROGRESO DE UNA FECHA -------------------------------------------------- */
+
+/* Busca lo registrado de un ejercicio en una fecha. **Por fecha y ejercicio, NO
+   por rango de repeticiones.** Antes la clave era `fecha:ejercicio:min-max` y
+   los tres sitios que leen el historial filtraban por el rango del slot: al
+   cambiar el rango de un ejercicio en `DAYS` (algo que pasa cada vez que el
+   usuario reescribe la rutina), las cargas ya guardadas dejaban de encontrarse
+   y la rutina las mostraba como "(-)". Los datos seguían en localStorage, solo
+   se habían vuelto invisibles. El rango se sigue guardando dentro de la entrada
+   porque `getProgression` lo usa; lo que no puede es formar parte de la clave.
+   Si por el fallo quedaron dos entradas del mismo día y ejercicio con rangos
+   distintos, devuelve la más completa en vez de la primera. */
+function findDayEntry(list, dateISO) {
+  const delDia = (list || []).filter((h) => h.date === dateISO);
+  if (delDia.length < 2) return delDia[0];
+  const utiles = (h) => (h.sets || []).filter((x) => x.reps > 0).length;
+  return delDia.reduce((a, b) => (utiles(b) > utiles(a) ? b : a));
+}
+
 function slotProgress(log, slot, dateISO) {
   const list = log[slot.ex] || [];
-  const rec = list.find(
-    (h) => h.date === dateISO && h.repMin === slot.repRange[0] && h.repMax === slot.repRange[1]
-  );
+  const rec = findDayEntry(list, dateISO);
   const done = rec ? rec.sets.filter((s) => s.reps > 0).length : 0;
   const weights = rec ? rec.sets.map((s) => s.weight) : [];
   return { done, total: slot.sets, complete: done >= slot.sets, weights };
@@ -4003,22 +4092,14 @@ function WorkoutScreen({ day, session, setSession, log, saveSet, videos, media, 
   }, [idx, rest, onExit]);
   useSwipeBack(goBack);
 
-  const updateSet = (i, field, value) => {
-    setSession((s) => {
-      const e = s.entries[key] || { sets: [] };
-      const sets = [...(e.sets || [])];
-      while (sets.length < slot.sets) sets.push({ weight: "", reps: "", rir: "", saved: false });
-      sets[i] = { ...sets[i], [field]: value };
-      return { ...s, entries: { ...s.entries, [key]: { ...e, sets } } };
-    });
-  };
-
+  /* Las series que se VEN. La sesión en curso (`entry.sets`) puede estar vacía
+     aunque haya datos: al volver a un ejercicio ya entrenado en otro momento
+     —otro día, o después de que la app se recargara— la sesión no los tiene y
+     se rellenan desde el historial. */
   const sets = useMemo(() => {
     const arr = [...(entry.sets || [])];
     if (!arr.length) {
-      const rec = (log[slot.ex] || []).find(
-        (h) => h.date === session.date && h.repMin === slot.repRange[0] && h.repMax === slot.repRange[1]
-      );
+      const rec = findDayEntry(log[slot.ex], session.date);
       if (rec)
         rec.sets.forEach((r) =>
           arr.push({ weight: r.weight || "", reps: r.reps || "", rir: r.rir ?? "", saved: true })
@@ -4026,7 +4107,26 @@ function WorkoutScreen({ day, session, setSession, log, saveSet, videos, media, 
     }
     while (arr.length < slot.sets) arr.push({ weight: "", reps: "", rir: "", saved: false });
     return arr.slice(0, slot.sets);
-  }, [entry.sets, slot.sets, slot.ex, session.date]);
+  }, [entry.sets, slot.sets, slot.ex, session.date, log]);
+
+  /* Parte de `sets` (lo que se ve), NO de `s.entries[key]` en crudo.
+
+     Si no, al tocar cualquier campo de un ejercicio cuyas series venían del
+     historial, la sesión no tenía entrada, se construía un array de series
+     VACÍAS y solo se escribía la tocada: las otras se borraban de la pantalla
+     y la editada se quedaba sin repeticiones, con "Guardar serie" bloqueado.
+     Pulsar "Editar" en una serie guardada vaciaba las tres. Detectado con el
+     navegador, pulsando los botones; leyendo el código no saltaba a la vista. */
+  const updateSet = (i, field, value) => {
+    setSession((s) => {
+      const e = s.entries[key] || { sets: [] };
+      const base = e.sets && e.sets.length ? e.sets : sets;
+      const next = [...base];
+      while (next.length < slot.sets) next.push({ weight: "", reps: "", rir: "", saved: false });
+      next[i] = { ...next[i], [field]: value };
+      return { ...s, entries: { ...s.entries, [key]: { ...e, sets: next } } };
+    });
+  };
 
   const savedCount = sets.filter((s) => s.saved).length;
 
@@ -5609,6 +5709,72 @@ function HistoryView({ log, openSheet, swaps, order, customExercises }) {
 /* ============================================================================
    18. AJUSTES
    ========================================================================== */
+/* Copia de seguridad. Deliberadamente arriba del todo en Perfil y con el aviso
+   explícito: los datos de esta app viven solo en el móvil y desaparecen si se
+   borra el icono de la pantalla de inicio. */
+function BackupPanel() {
+  const fileRef = useRef(null);
+  const [aviso, setAviso] = useState(null);
+  const { ejercicios, sesiones } = resumenCopia();
+
+  const exportar = async () => {
+    setAviso(null);
+    try {
+      const r = await exportarCopia();
+      if (r === "cancelada") return;
+      setAviso({ ok: true, txt: "Copia creada. Guárdala en Archivos o mándatela por donde quieras." });
+    } catch (e) {
+      setAviso({ ok: false, txt: "No se pudo crear la copia: " + (e?.message || "error desconocido") });
+    }
+  };
+
+  const importar = async (ev) => {
+    const f = ev.target.files && ev.target.files[0];
+    ev.target.value = ""; // permite volver a elegir el mismo archivo
+    if (!f) return;
+    setAviso(null);
+    try {
+      const n = restoreAll(JSON.parse(await f.text()));
+      setAviso({ ok: true, txt: `Restauradas ${n} claves. Recargando…` });
+      /* Recarga en vez de repoblar el estado a mano: hay una docena de estados
+         derivados de localStorage y un arranque limpio no puede dejar ninguno
+         desincronizado. */
+      setTimeout(() => window.location.reload(), 700);
+    } catch (e) {
+      setAviso({ ok: false, txt: e?.message || "No se pudo leer el archivo." });
+    }
+  };
+
+  return (
+    <Panel style={{ padding: 17, marginBottom: 18 }}>
+      <Label>Copia de seguridad</Label>
+      <div style={{ color: C.chalk, fontSize: 26, fontWeight: 800, margin: "6px 0 6px", fontVariantNumeric: "tabular-nums" }}>
+        {sesiones} {sesiones === 1 ? "sesión" : "sesiones"}
+      </div>
+      <p style={{ color: C.muted, fontSize: 13, lineHeight: 1.55, margin: "0 0 14px" }}>
+        De {ejercicios} {ejercicios === 1 ? "ejercicio" : "ejercicios"}. Todo vive solo en este móvil:
+        si borras el icono de la pantalla de inicio, iOS borra los datos con él. Exporta de vez en cuando.
+      </p>
+      <div className="flex gap-2">
+        <Btn variant="brand" onClick={exportar}>Exportar</Btn>
+        <Btn variant="quiet" onClick={() => fileRef.current && fileRef.current.click()}>Importar</Btn>
+      </div>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="application/json,.json"
+        onChange={importar}
+        style={{ display: "none" }}
+      />
+      {aviso && (
+        <p style={{ color: aviso.ok ? C.dietAccent : C.muscle, fontSize: 13, lineHeight: 1.5, margin: "12px 0 0" }}>
+          {aviso.txt}
+        </p>
+      )}
+    </Panel>
+  );
+}
+
 function SettingsView({ videos, media, onSetVideo, onSetMedia, onReset, customExercises, swaps, onClearSwaps, theme, onSetTheme }) {
   const [confirm, setConfirm] = useState(false);
   const [confirmSwaps, setConfirmSwaps] = useState(false);
@@ -5662,6 +5828,8 @@ function SettingsView({ videos, media, onSetVideo, onSetMedia, onReset, customEx
             : "Se mantiene al cerrar y volver a abrir la app."}
         </p>
       </Panel>
+
+      <BackupPanel />
 
       <Panel style={{ padding: 17, marginBottom: 18 }}>
         <Label>Ejercicios con imagen</Label>
@@ -7943,10 +8111,14 @@ export default function App() {
       }));
     setLog((prev) => {
       const list = prev[slot.ex] ? [...prev[slot.ex]] : [];
-      const entryId = `${date}:${slot.ex}:${slot.repRange[0]}-${slot.repRange[1]}`;
-      const i = list.findIndex((h) => h.id === entryId);
+      /* Se busca la entrada de ESTE día y ejercicio, sea cual sea su id: así se
+         actualiza la que ya hubiera (incluidas las del formato antiguo, con el
+         rango dentro del id) en vez de crear una segunda entrada del mismo día.
+         Las antiguas conservan su id; no hace falta migrarlas. */
+      const existente = findDayEntry(list, date);
+      const i = existente ? list.indexOf(existente) : -1;
       const record = {
-        id: entryId,
+        id: existente ? existente.id : `${date}:${slot.ex}`,
         date,
         exerciseId: slot.ex,
         repMin: slot.repRange[0],
