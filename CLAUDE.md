@@ -160,29 +160,46 @@ Publicado en `https://dapuga1999.github.io/Hipertrofia-`.
   código de barras vs. texto (`looksLikeBarcode`) hace el resto. No hay
   ruta de resultados duplicada para el escáner.
 
-## Reglas de la rutina — NO MODIFICAR
+## Reglas de la rutina
 
 Están en la constante `DAYS`. Son de un entrenador: no las cambies por tu
 cuenta ni "optimices" nada. Solo las cambia el usuario, pidiéndolo
 explícitamente.
 
-- 5 días. El Día 4 repetía el Día 1 entero a propósito, para facilitar la
-  progresión. **Desde el 12/12/2026 ya no:** a petición del usuario, los dos
-  curls del Día 1 pasaron a `dumbbell-curl` (curl con mancuernas) y
-  `bayesian-curl` (curl bayesian), y el Día 4 se quedó con
-  `incline-dumbbell-curl` y `preacher-curl`. Fue una decisión suya tras
-  advertirle de la consecuencia: ahora son cuatro ejercicios de bíceps
-  distintos, cada uno con su propio historial y la mitad de puntos de
-  progresión. El resto del Día 4 sí sigue replicando el Día 1.
+**El 12/12/2026 el usuario reescribió los Días 1 y 2 desde una libreta suya.**
+Los Días 3, 4 y 5 siguen siendo los originales y **están pendientes**: va a
+pasar el resto de la libreta. Hasta entonces la rutina es incoherente a
+propósito (el Día 4 replica un Día 1 que ya no existe, el Día 5 bebe de un Día
+2 que ya no existe). No lo "arregles" por tu cuenta: espera su foto.
+
+- Día 1 — Pecho + Bíceps + Hombro (8 ejercicios, 23 series): fondos en
+  paralelas → press inclinado con barra → press plano en máquina → press
+  militar → elevaciones laterales → reverse pec deck → curl con mancuernas →
+  curl bayesian.
+- Día 2 — Espalda + Tríceps (7 ejercicios, 19 series): jalón al pecho → jalón
+  unilateral → seal row → remo en máquina T → remo unilateral en polea →
+  extensión de tríceps sobre la cabeza → press francés.
 - Día 3, orden exacto: abducción → curl femoral tumbado → extensión de
   cuádriceps → hack squat → peso muerto rumano → gemelos. **Sin prensa.**
-- Mantener 2 ejercicios directos de bíceps y 2 de hombro en los días que toca.
-- No añadir press militar — **tampoco al catálogo `EXERCISES`**: por eso los
-  ejercicios de hombro añadidos son elevaciones/face pull/encogimientos, sin
-  ningún press por encima de la cabeza.
-- Series, rangos de repeticiones, RIR y descansos son los que están. No
-  "optimizar" ninguno. Una sustitución de ejercicio (ver más abajo) mantiene
-  intactos estos parámetros del slot; solo cambia qué ejercicio se hace.
+- **El press militar ya está permitido.** El prompt original decía "no añadir
+  press militar salvo que posteriormente se solicite"; lo solicitó el
+  12/12/2026 y está en el Día 1 como `overhead-press`. La regla anterior de
+  mantener el catálogo de hombro sin empujes verticales ya no aplica.
+- Los parámetros de los ejercicios que entraron el 12/12 los puso Claude
+  siguiendo el patrón del propio usuario, con su visto bueno, porque la
+  libreta no los traía: básicos 3×6-10 RIR 1/0/0 con 2,5-3 min, aislamiento
+  2-3×8-12 RIR 1/0 con 1,5-2 min. Si algún día da los suyos, mandan los suyos.
+- Fuera de eso, series, rangos de repeticiones, RIR y descansos son los que
+  están. No "optimizar" ninguno. Una sustitución de ejercicio (ver más abajo)
+  mantiene intactos estos parámetros del slot; solo cambia qué ejercicio se
+  hace.
+- `inRoutine: true` marca los ejercicios que usa `DAYS`, y es lo que agrupa el
+  selector de sustituciones bajo "En tu rutina". **Al cambiar `DAYS` hay que
+  reconciliarlo en los dos sentidos**: marcar los que entran y desmarcar los
+  que salen. El 12/12 salieron `chest-supported-row` y `cable-pullover`, y
+  entraron `dips-chest`, `incline-barbell-press`, `t-bar-row` y
+  `skull-crusher`. Un desajuste aquí no rompe nada visible, solo deja el
+  selector mintiendo.
 
 ## Lógica de progresión
 
