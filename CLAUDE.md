@@ -180,10 +180,24 @@ pendiente** de su foto. Hasta entonces no cuadra con el resto: no lo
   extensión de tríceps sobre la cabeza → press francés.
 - Día 3 — Pierna (6 ejercicios), orden exacto: abducción → curl femoral
   tumbado → extensión de cuádriceps → hack squat → **hip thrust** → gemelos.
-  **Sin prensa.** El hip thrust sustituyó al peso muerto rumano y heredó los
-  parámetros de ese slot (3×6-10, RIR 2/1/1), que eran conservadores por la
-  carga lumbar del rumano; se le avisó de que para hip thrust seguramente
-  quiera apurar más, y de momento lo dejó así.
+  **Sin prensa.** El hip thrust sustituyó al peso muerto rumano. Primero
+  heredó los parámetros de ese slot (3×6-10, RIR 2/1/1) y el usuario pidió
+  recomendación: ahora es **3×8-12, RIR 1/0/0, 2,5 min**. El razonamiento,
+  por si alguien lo revisa: en hip thrust pesado el límite suele ser la barra
+  en la cadera y no el glúteo, y es de los ejercicios más seguros para llegar
+  al fallo (espalda apoyada, y si no sale la repetición la barra baja sola),
+  así que el RIR conservador del rumano no tenía sentido aquí.
+- **`hip-thrust` tiene `muscleGroup: "Pierna"`, no "Glúteo", a propósito.**
+  El calentamiento se dispara en cada cambio de grupo dentro del día, y
+  `WARMUP` no tiene clave "Glúteo": con el grupo original el Día 3 sacaba
+  tres tarjetas de calentamiento (Pierna → Glúteo → Pierna) y la del medio
+  salía vacía. Todo el día de pierna usa "Pierna", incluida `hip-abduction`,
+  que también es un ejercicio de glúteo. Si añades otro ejercicio de glúteo
+  o de isquio a ese día, ponle "Pierna" o añade la clave a `WARMUP`.
+- Al quitar el peso muerto rumano la rutina se quedó sin extensión de cadera
+  con isquio en estiramiento (el curl femoral cubre solo la flexión de
+  rodilla). Se le comentó al usuario para que lo consulte con su entrenador;
+  no lo compenses por tu cuenta metiendo ejercicios.
 - Día 4 — Pecho + Bíceps + Hombro (7 ejercicios): press plano convergente →
   press inclinado con barra → pec deck → elevación lateral en polea → reverse
   pec deck → curl inclinado con mancuernas → curl predicador. **Ya no replica
