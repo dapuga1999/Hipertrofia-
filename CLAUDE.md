@@ -162,9 +162,18 @@ Publicado en `https://dapuga1999.github.io/Hipertrofia-`.
 
 ## Reglas de la rutina — NO MODIFICAR
 
-Están en la constante `DAYS`. Son de un entrenador, no negociables:
+Están en la constante `DAYS`. Son de un entrenador: no las cambies por tu
+cuenta ni "optimices" nada. Solo las cambia el usuario, pidiéndolo
+explícitamente.
 
-- 5 días. El Día 4 repite el Día 1 a propósito, para facilitar la progresión.
+- 5 días. El Día 4 repetía el Día 1 entero a propósito, para facilitar la
+  progresión. **Desde el 12/12/2026 ya no:** a petición del usuario, los dos
+  curls del Día 1 pasaron a `dumbbell-curl` (curl con mancuernas) y
+  `bayesian-curl` (curl bayesian), y el Día 4 se quedó con
+  `incline-dumbbell-curl` y `preacher-curl`. Fue una decisión suya tras
+  advertirle de la consecuencia: ahora son cuatro ejercicios de bíceps
+  distintos, cada uno con su propio historial y la mitad de puntos de
+  progresión. El resto del Día 4 sí sigue replicando el Día 1.
 - Día 3, orden exacto: abducción → curl femoral tumbado → extensión de
   cuádriceps → hack squat → peso muerto rumano → gemelos. **Sin prensa.**
 - Mantener 2 ejercicios directos de bíceps y 2 de hombro en los días que toca.
