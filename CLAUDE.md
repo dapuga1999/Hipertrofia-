@@ -32,7 +32,9 @@ Publicado en `https://dapuga1999.github.io/Hipertrofia-`.
   por slot, ver más abajo), `hipertrofia:exercises:v1` (ejercicios creados por
   el usuario), `hipertrofia:nutrition:v1` (calculadora nutricional + peso),
   `hipertrofia:food:v1` (registro de comidas por fecha), `hipertrofia:foods:v1`
-  (alimentos recientes/propios).
+  (alimentos recientes/propios), `hipertrofia:plan:v1` (elecciones del plan de
+  alimentación por fecha + plantilla forzada), `hipertrofia:plan-foods:v1`
+  (correcciones de etiqueta sobre `PLAN_FOODS`).
 - Límite de ~5 MB en localStorage. Los GIFs se guardan en base64, así que
   cuidado al añadir funciones que escriban mucho.
 
@@ -84,6 +86,59 @@ Publicado en `https://dapuga1999.github.io/Hipertrofia-`.
   ajuste aplicado (`adjustment.amount`) se resetea a `null` si el usuario
   cambia de objetivo (`saveNutritionProfile`), porque un ajuste calibrado
   para "definición" no tiene sentido arrastrado a "volumen".
+
+## Plan de alimentación semanal (PLAN_FOODS / DIET_TEMPLATES)
+
+- El usuario **tiene un plan escrito por su entrenador**, no improvisa comidas.
+  La pestaña Dieta parte de ese plan: las líneas vienen precargadas y solo se
+  marcan conforme se comen. El buscador de Open Food Facts sigue existiendo,
+  pero es para lo que se sale del plan, no la vía principal.
+- Dos plantillas: `entreno` (2.000 kcal) y `descanso` (1.800). Cada comida
+  tiene `items` (se comen todos) y a veces `choose` (grupos donde se elige UNA
+  opción). **Las opciones de un mismo grupo están igualadas en calorías entre
+  sí** (65 g arroz ≈ 65 g pasta ≈ 265 g boniato): si tocas una cantidad,
+  recalcula sus hermanas o el total baila según lo que elija el usuario.
+- **Las cantidades NO son las del PDF.** El PDF del entrenador fija 2.000 y
+  1.800 kcal pero sus cantidades suman 2.391 y 2.221, y él mismo se declara
+  "versión práctica" pendiente de las etiquetas reales. Con el visto bueno del
+  usuario (12/12/2026) se recortaron ~390 kcal de hidratos y grasas dejando la
+  proteína intacta: 2.003 y 1.807 kcal con las opciones por defecto. No las
+  reajustes sin que lo pida.
+- Arroz, pasta y boniato **en crudo**. Si alguien los pasa a cocido sin tocar
+  los `kcal` de `PLAN_FOODS`, el día entero se va ~400 kcal.
+- Qué plantilla toca cada día lo decide `planTemplateIdFor(dateISO, schedule,
+  overrides)`: se deriva del calendario de entrenamiento, así que coincide
+  solo con el PDF (entreno lunes, martes, miércoles, viernes y sábado;
+  descanso jueves y domingo). El usuario puede forzar la otra con "Cambiar".
+- La cena de los días de entreno ofrece las cuatro proteínas. El PDF reserva
+  el pavo para martes y viernes y la ternera para el resto, pero son
+  equivalentes en calorías y la distinción no cambia las cuentas, así que se
+  dejó a elección del usuario en vez de montar lógica por día de la semana.
+- `planEntry()` convierte una línea del plan en una entrada con **la misma
+  forma que las del diario de comidas**, más un campo `planKey`. Por eso
+  marcar una línea es literalmente un `logFood` y desmarcarla un
+  `deleteFoodItem`: `sumDayMacros`, `DailyFoodSummary` y los totales por
+  comida funcionan sin cambios y no hay dos fuentes de verdad.
+- `MealCard` separa `items` en los que tienen `planKey` (filas del plan, con
+  casilla) y los que no (bloque "Fuera del plan"). Un item con `planKey` no se
+  pinta dos veces.
+- **`resyncLoggedPlan` no es opcional.** Las opciones de un grupo `choose`
+  comparten `planKey` (`"Comida:Hidrato"`), así que si el usuario cambia de
+  opción o de plantilla *después* de haber marcado algo, lo registrado se
+  queda con los valores viejos bajo una fila marcada con los nuevos. Por eso
+  `pickChoice` y `switchTemplate` resincronizan el diario del día.
+- Sin perfil en la calculadora, el objetivo del día es el del propio plan
+  (`effectiveTarget`): el usuario ya tiene un objetivo escrito y no debería
+  rellenar la calculadora para ver su progreso.
+- `source` por alimento: `"etiqueta"` (verificado con el envase), `"estandar"`
+  (tabla genérica) o `"estimado"`. Las filas que no son de etiqueta lo dicen.
+  `PlanFoodEditor` permite corregirlas y guarda en `K_PLAN_FOODS` sin tocar
+  `PLAN_FOODS`; `mergePlanFoods` las fusiona.
+- En `PlanFoodEditor` los campos se construyen con una función normal
+  (`field(k, label)`), **no con un componente declarado dentro del cuerpo**.
+  Un componente definido ahí es un tipo nuevo en cada render: React desmonta y
+  remonta el input en cada pulsación y se pierde el foco tras un carácter. Se
+  detectó tecleando de verdad en un navegador; con `fill()` no se habría visto.
 
 ## Registro de comidas y Open Food Facts
 

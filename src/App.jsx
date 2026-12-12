@@ -2227,8 +2227,14 @@ const K_SWAPS = "hipertrofia:swaps:v1";
 const K_EXERCISES = "hipertrofia:exercises:v1";
 const K_NUTRITION = "hipertrofia:nutrition:v1";
 const NUTRITION_DEFAULT = { profile: null, weights: [], adjustment: null, mealCount: 4 };
+/* choices: elecciones del plan por fecha; lastChoices: las últimas usadas,
+   que sirven de predeterminadas para un día nuevo; overrides: plantilla
+   (entreno/descanso) forzada para una fecha concreta. */
+const PLAN_DEFAULT = { choices: {}, lastChoices: {}, overrides: {} };
 const K_FOOD = "hipertrofia:food:v1"; // registro diario de comidas, indexado por fecha
 const K_FOODS = "hipertrofia:foods:v1"; // alimentos recientes/propios, indexados por id
+const K_PLAN = "hipertrofia:plan:v1"; // elecciones del plan por fecha + plantilla forzada
+const K_PLAN_FOODS = "hipertrofia:plan-foods:v1"; // correcciones de etiqueta sobre PLAN_FOODS
 
 async function loadKey(key, fallback) {
   try {
@@ -2491,6 +2497,253 @@ function splitIntoMeals(day, mealCount) {
    (devuelve null) cualquiera sin kcal/proteína/hidratos/grasa numéricos.
    ========================================================================== */
 const MEALS = ["Desayuno", "Comida", "Merienda", "Cena"];
+
+/* ============================================================================
+   PLAN DE ALIMENTACIÓN SEMANAL
+   ----------------------------------------------------------------------------
+   El plan del usuario, escrito por su entrenador. No es un generador: son
+   cantidades concretas que se marcan conforme se comen, sin buscar nada. El
+   buscador de Open Food Facts sigue siendo para lo que se sale del plan.
+
+   **Las cantidades NO son las del PDF.** El PDF fija 2.000 kcal en días de
+   entreno y 1.800 en descanso, pero sus cantidades suman 2.391 y 2.221; el
+   propio documento se declara "versión práctica" pendiente de ajustar con las
+   etiquetas reales. Con el visto bueno del usuario se recortaron ~390 kcal de
+   hidratos y grasas, dejando la proteína intacta, hasta cuadrar el objetivo:
+   2.003 y 1.807 kcal con las opciones por defecto. NO las reajustes sin que
+   lo pida.
+
+   PLAN_FOODS: valores por 100 g, salvo unit "ud" (por unidad). `source`:
+   "etiqueta" = verificado con el envase; "estandar" = tabla genérica;
+   "estimado" = aproximación. Editables desde la app, que guarda las
+   correcciones en K_PLAN_FOODS sin tocar este objeto.
+
+   OJO: arroz, pasta y boniato en CRUDO.
+   ========================================================================== */
+const PLAN_FOODS = {
+  pan:         { name: "Pan",                        emoji: "🍞", unit: "g",  kcal: 265, p: 9,   c: 49,  g: 3.2, source: "estandar" },
+  arroz:       { name: "Arroz (crudo)",              emoji: "🍚", unit: "g",  kcal: 350, p: 7,   c: 78,  g: 0.6, source: "estandar" },
+  pasta:       { name: "Pasta (cruda)",              emoji: "🍝", unit: "g",  kcal: 350, p: 12,  c: 71,  g: 1.5, source: "estandar" },
+  boniato:     { name: "Boniato",                    emoji: "🍠", unit: "g",  kcal: 86,  p: 1.6, c: 20,  g: 0.1, source: "estandar" },
+  pollo:       { name: "Pollo (pechuga)",            emoji: "🍗", unit: "g",  kcal: 110, p: 23,  c: 0,   g: 1.9, source: "estandar" },
+  pavo:        { name: "Pavo (pechuga)",             emoji: "🦃", unit: "g",  kcal: 104, p: 22,  c: 0,   g: 1.6, source: "estandar" },
+  ternera:     { name: "Ternera magra",              emoji: "🥩", unit: "g",  kcal: 131, p: 21,  c: 0,   g: 5,   source: "estandar" },
+  hamburguesa: { name: "Hamburguesa de ternera",     emoji: "🍔", unit: "g",  kcal: 180, p: 19,  c: 1,   g: 11,  source: "estandar" },
+  lomo:        { name: "Lomo embuchado",             emoji: "🥓", unit: "g",  kcal: 230, p: 38,  c: 1,   g: 8,   source: "estandar" },
+  fiambrePavo: { name: "Pavo (fiambre)",             emoji: "🍖", unit: "g",  kcal: 105, p: 18,  c: 1.5, g: 2.5, source: "estandar" },
+  huevo:       { name: "Huevo",                      emoji: "🥚", unit: "ud", kcal: 78,  p: 6.3, c: 0.6, g: 5.3, source: "estandar" },
+  yogurProte:  { name: "Yogur +Proteínas Hacendado", emoji: "🥛", unit: "ud", kcal: 68,  p: 10,  c: 5.4, g: 0.8, source: "estandar" },
+  quesoBatido: { name: "Queso fresco batido 0%",     emoji: "🥣", unit: "g",  kcal: 47,  p: 8,   c: 4,   g: 0.2, source: "estandar" },
+  aguacate:    { name: "Aguacate",                   emoji: "🥑", unit: "g",  kcal: 160, p: 2,   c: 2,   g: 15,  source: "estandar" },
+  aceite:      { name: "Aceite de oliva",            emoji: "🫒", unit: "g",  kcal: 884, p: 0,   c: 0,   g: 100, source: "estandar" },
+  cacahuete:   { name: "Crema de cacahuete",         emoji: "🥜", unit: "g",  kcal: 588, p: 25,  c: 20,  g: 50,  source: "estandar" },
+  fruta:       { name: "Fruta",                      emoji: "🍎", unit: "ud", kcal: 80,  p: 1,   c: 20,  g: 0.3, source: "estimado" },
+  verduras:    { name: "Verduras",                   emoji: "🥦", unit: "g",  kcal: 30,  p: 2,   c: 5,   g: 0.3, source: "estimado" },
+};
+
+/* `items` se comen todos; `choose` = se elige UNA opción del grupo. Las
+   opciones de un mismo grupo están igualadas en calorías entre sí: si tocas
+   una cantidad, recalcula sus hermanas o el total baila según lo que elija. */
+const DIET_TEMPLATES = {
+  entreno: {
+    id: "entreno",
+    label: "Día de entrenamiento",
+    targetKcal: 2000,
+    meals: [
+      {
+        meal: "Desayuno",
+        items: [
+          { food: "pan", qty: 70 },
+          { food: "lomo", qty: 50 },
+          { food: "aguacate", qty: 50 },
+          { food: "huevo", qty: 1 },
+          { food: "fruta", qty: 1 },
+        ],
+      },
+      {
+        meal: "Comida",
+        choose: [
+          { group: "Proteína", options: [
+            { food: "pollo", qty: 180 }, { food: "pavo", qty: 180 }, { food: "ternera", qty: 150 },
+          ] },
+          { group: "Hidrato", options: [
+            { food: "arroz", qty: 65 }, { food: "pasta", qty: 65 }, { food: "boniato", qty: 265 },
+          ] },
+        ],
+        items: [
+          { food: "aceite", qty: 8 },
+          { food: "verduras", qty: 200 },
+        ],
+      },
+      {
+        meal: "Merienda",
+        items: [
+          { food: "pan", qty: 45 },
+          { food: "fiambrePavo", qty: 100 },
+          { food: "aguacate", qty: 20 },
+          { food: "yogurProte", qty: 1 },
+        ],
+      },
+      {
+        meal: "Cena",
+        /* El PDF reserva el pavo para martes y viernes y la ternera para el
+           resto. Aquí están las cuatro opciones y el usuario elige: son
+           equivalentes en calorías y la distinción no cambia las cuentas. */
+        choose: [
+          { group: "Proteína", options: [
+            { food: "hamburguesa", qty: 150 }, { food: "pollo", qty: 180 },
+            { food: "ternera", qty: 150 }, { food: "pavo", qty: 180 },
+          ] },
+          { group: "Hidrato", options: [
+            { food: "arroz", qty: 55 }, { food: "pasta", qty: 55 }, { food: "boniato", qty: 225 },
+          ] },
+        ],
+        items: [
+          { food: "aceite", qty: 7 },
+          { food: "verduras", qty: 200 },
+        ],
+      },
+    ],
+  },
+  descanso: {
+    id: "descanso",
+    label: "Día de descanso",
+    targetKcal: 1800,
+    meals: [
+      {
+        meal: "Desayuno",
+        items: [
+          { food: "pan", qty: 60 },
+          { food: "huevo", qty: 2 },
+          { food: "aguacate", qty: 40 },
+          { food: "fruta", qty: 1 },
+        ],
+      },
+      {
+        meal: "Comida",
+        choose: [
+          { group: "Proteína", options: [
+            { food: "pollo", qty: 180 }, { food: "pavo", qty: 180 }, { food: "ternera", qty: 150 },
+          ] },
+          { group: "Hidrato", options: [
+            { food: "arroz", qty: 45 }, { food: "pasta", qty: 45 }, { food: "boniato", qty: 185 },
+          ] },
+        ],
+        items: [
+          { food: "aceite", qty: 8 },
+          { food: "verduras", qty: 200 },
+        ],
+      },
+      {
+        meal: "Merienda",
+        items: [
+          { food: "quesoBatido", qty: 200 },
+          { food: "cacahuete", qty: 15 },
+          { food: "yogurProte", qty: 1 },
+          { food: "fruta", qty: 1 },
+        ],
+      },
+      {
+        meal: "Cena",
+        choose: [
+          { group: "Proteína", options: [
+            { food: "hamburguesa", qty: 150 }, { food: "pollo", qty: 180 }, { food: "ternera", qty: 150 },
+          ] },
+          { group: "Hidrato", options: [
+            { food: "arroz", qty: 40 }, { food: "pasta", qty: 40 }, { food: "boniato", qty: 165 },
+          ] },
+        ],
+        items: [
+          { food: "aceite", qty: 7 },
+          { food: "verduras", qty: 200 },
+        ],
+      },
+    ],
+  },
+};
+
+/* Qué plantilla toca cada día: se deriva del calendario de entrenamiento
+   (`DEFAULT_WEEK` + lo que el usuario asigne a mano), así que lunes, martes,
+   miércoles, viernes y sábado son de entreno y jueves y domingo de descanso,
+   igual que en el PDF. `planOverrides` permite forzar la otra para una fecha. */
+function planTemplateIdFor(dateISO, schedule, planOverrides) {
+  const forced = planOverrides && planOverrides[dateISO];
+  if (forced === "entreno" || forced === "descanso") return forced;
+  return dayIdFor(dateISO, schedule) ? "entreno" : "descanso";
+}
+
+/* Fusiona el plan base con las correcciones de etiqueta del usuario. */
+function mergePlanFoods(overrides) {
+  if (!overrides || !Object.keys(overrides).length) return PLAN_FOODS;
+  const out = { ...PLAN_FOODS };
+  for (const [id, ov] of Object.entries(overrides)) {
+    if (out[id]) out[id] = { ...out[id], ...ov };
+  }
+  return out;
+}
+
+/* Convierte una línea del plan en una entrada con LA MISMA FORMA que las del
+   diario de comidas, más un `planKey` que la identifica dentro de su comida.
+   Gracias a eso marcar una línea es un logFood normal y `sumDayMacros`,
+   `DailyFoodSummary` y los totales por comida funcionan sin tocar nada. */
+function planEntry(planKey, item, planFoods) {
+  const f = planFoods[item.food];
+  if (!f) return null;
+  const isUnit = f.unit === "ud";
+  const factor = isUnit ? item.qty : item.qty / 100;
+  return {
+    planKey,
+    foodId: item.food,
+    name: f.name,
+    emoji: f.emoji,
+    source: f.source,
+    grams: isUnit ? 0 : Math.round(item.qty),
+    qtyLabel: isUnit ? `${item.qty} ud` : `${Math.round(item.qty)} g`,
+    kcal: Math.round(f.kcal * factor),
+    protein: Math.round(f.p * factor * 10) / 10,
+    carbs: Math.round(f.c * factor * 10) / 10,
+    fat: Math.round(f.g * factor * 10) / 10,
+  };
+}
+
+/* Las líneas que el plan propone para una comida, ya resueltas las elecciones.
+   Devuelve también los grupos `choose` para pintar el selector.
+   `choices` es { "<Comida>:<Grupo>": índiceDeOpción }. */
+function planMealPlan(templateId, mealName, choices, planFoods) {
+  const tpl = DIET_TEMPLATES[templateId];
+  const block = tpl && tpl.meals.find((m) => m.meal === mealName);
+  if (!block) return { entries: [], groups: [] };
+  const entries = [];
+  const groups = [];
+  (block.choose || []).forEach((grp) => {
+    const key = `${mealName}:${grp.group}`;
+    const idx = Math.min(Math.max(choices?.[key] ?? 0, 0), grp.options.length - 1);
+    groups.push({ ...grp, key, index: idx });
+    const e = planEntry(key, grp.options[idx], planFoods);
+    if (e) entries.push(e);
+  });
+  (block.items || []).forEach((item, i) => {
+    const e = planEntry(`${mealName}:item:${i}:${item.food}`, item, planFoods);
+    if (e) entries.push(e);
+  });
+  return { entries, groups };
+}
+
+/* Total del día completo según el plan, con las elecciones actuales. */
+function planDayTotals(templateId, choices, planFoods) {
+  const tpl = DIET_TEMPLATES[templateId];
+  if (!tpl) return { kcal: 0, protein: 0, carbs: 0, fat: 0 };
+  const all = tpl.meals.flatMap((m) => planMealPlan(templateId, m.meal, choices, planFoods).entries);
+  return all.reduce(
+    (a, e) => ({
+      kcal: a.kcal + e.kcal,
+      protein: Math.round((a.protein + e.protein) * 10) / 10,
+      carbs: Math.round((a.carbs + e.carbs) * 10) / 10,
+      fat: Math.round((a.fat + e.fat) * 10) / 10,
+    }),
+    { kcal: 0, protein: 0, carbs: 0, fat: 0 }
+  );
+}
 
 const uid = (prefix) => `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
@@ -6449,7 +6702,246 @@ function DailyFoodSummary({ consumed, target }) {
   );
 }
 
-function MealCard({ meal, items, onAdd, onDeleteItem }) {
+/* Una línea del plan: casilla + alimento + cantidad. Marcarla la registra en
+   el diario; desmarcarla la quita. Las ya comidas se ven atenuadas. */
+function PlanRow({ entry, checked, onToggle, onEditFood }) {
+  return (
+    <div
+      className="flex items-center"
+      style={{ gap: 10, padding: "9px 0", borderTop: `1px solid ${C.line}`, opacity: checked ? 0.55 : 1 }}
+    >
+      <button
+        onClick={onToggle}
+        aria-label={`${checked ? "Desmarcar" : "Marcar"} ${entry.name}`}
+        style={{
+          width: 26,
+          height: 26,
+          flexShrink: 0,
+          borderRadius: "50%",
+          border: `2px solid ${checked ? C.dietAccent : C.line2}`,
+          background: checked ? C.dietAccent : "transparent",
+          cursor: "pointer",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: 0,
+        }}
+      >
+        {checked && (
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
+            <path d="M5 12.5L10 17.5L19 7" stroke="#fff" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        )}
+      </button>
+      <span style={{ fontSize: 17, flexShrink: 0 }}>{entry.emoji}</span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div
+          style={{
+            color: C.chalk,
+            fontSize: 13,
+            fontWeight: 600,
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+            textDecoration: checked ? "line-through" : "none",
+          }}
+        >
+          {entry.name}
+        </div>
+        <div style={{ color: C.dim, fontSize: 11, marginTop: 1, fontVariantNumeric: "tabular-nums" }}>
+          {entry.qtyLabel} · {entry.kcal} kcal
+          {entry.source !== "etiqueta" && <span style={{ opacity: 0.8 }}> · sin etiqueta</span>}
+        </div>
+      </div>
+      <button
+        onClick={onEditFood}
+        aria-label={`Editar valores de ${entry.name}`}
+        style={{ background: "none", border: "none", color: C.dim, cursor: "pointer", padding: 4, fontSize: 12 }}
+      >
+        ✎
+      </button>
+    </div>
+  );
+}
+
+/* Selector de opción para un grupo `choose` (Proteína / Hidrato). */
+function PlanChoice({ group, planFoods, onPick }) {
+  return (
+    <div style={{ padding: "10px 0 2px", borderTop: `1px solid ${C.line}` }}>
+      <Label style={{ marginBottom: 7 }}>{group.group} — elige 1</Label>
+      <div className="flex flex-wrap" style={{ gap: 6 }}>
+        {group.options.map((o, i) => {
+          const f = planFoods[o.food];
+          if (!f) return null;
+          const on = i === group.index;
+          return (
+            <button
+              key={o.food + i}
+              onClick={() => onPick(i)}
+              style={{
+                background: on ? "rgba(48,209,88,0.14)" : "transparent",
+                border: `1px solid ${on ? C.dietAccent : C.line}`,
+                borderRadius: 999,
+                padding: "7px 12px",
+                color: on ? C.dietAccent : C.muted,
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: "pointer",
+                fontFamily: FONT,
+              }}
+            >
+              {f.emoji} {f.name.replace(/\s*\(.*\)$/, "")} {o.qty}
+              {f.unit === "ud" ? "" : " g"}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/* Editor de los valores nutricionales de un alimento del plan, para sustituir
+   la tabla genérica por los datos reales de la etiqueta. */
+function PlanFoodEditor({ foodId, planFoods, onSave, onReset, onClose }) {
+  const f = planFoods[foodId];
+  const base = PLAN_FOODS[foodId];
+  const [v, setV] = useState({ kcal: f.kcal, p: f.p, c: f.c, g: f.g });
+  const perLabel = f.unit === "ud" ? "por unidad" : "por 100 g";
+
+  /* OJO: campos con una función normal, NO con un componente declarado aquí
+     dentro. Un componente definido en el cuerpo es un tipo nuevo en cada
+     render: React desmonta y remonta el input en cada pulsación y se pierde
+     el foco tras escribir un carácter. */
+  const field = (k, label) => (
+    <div key={k} style={{ flex: "1 1 0", minWidth: 0 }}>
+      <Label style={{ marginBottom: 5 }}>{label}</Label>
+      <input
+        value={v[k] ?? ""}
+        inputMode="decimal"
+        aria-label={label}
+        onChange={(e) => setV((prev) => ({ ...prev, [k]: e.target.value.replace(",", ".") }))}
+        style={{
+          width: "100%",
+          background: C.panel2,
+          border: `1px solid ${C.line}`,
+          borderRadius: 10,
+          padding: "11px 10px",
+          color: C.chalk,
+          fontSize: 16,
+          fontWeight: 700,
+          textAlign: "center",
+          fontVariantNumeric: "tabular-nums",
+          outline: "none",
+          boxSizing: "border-box",
+          fontFamily: FONT,
+        }}
+      />
+    </div>
+  );
+
+  return (
+    <div
+      onClick={onClose}
+      style={{
+        position: "fixed",
+        inset: 0,
+        background: "rgba(5,5,6,0.86)",
+        zIndex: 70,
+        display: "flex",
+        alignItems: "flex-end",
+        justifyContent: "center",
+      }}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          width: "100%",
+          maxWidth: 520,
+          background: C.ink,
+          borderTop: `1px solid ${C.line2}`,
+          borderRadius: "22px 22px 0 0",
+          padding: "10px 18px 34px",
+          paddingBottom: "calc(34px + env(safe-area-inset-bottom, 0px))",
+        }}
+      >
+        <div style={{ width: 40, height: 4, background: C.line2, borderRadius: 4, margin: "6px auto 18px" }} />
+        <Label>Valores {perLabel}</Label>
+        <h2 style={{ color: C.chalk, fontSize: 20, fontWeight: 800, margin: "6px 0 4px", letterSpacing: "-0.02em" }}>
+          {f.emoji} {f.name}
+        </h2>
+        <p style={{ color: C.muted, fontSize: 13, lineHeight: 1.5, margin: "0 0 16px" }}>
+          {f.source === "etiqueta"
+            ? "Verificado con la etiqueta del producto."
+            : "Valores de tabla genérica. Cópialos de la etiqueta para que las cuentas sean exactas."}
+        </p>
+        <div className="flex" style={{ gap: 8, marginBottom: 10 }}>
+          {field("kcal", "kcal")}
+          {field("p", "Proteína")}
+        </div>
+        <div className="flex" style={{ gap: 8, marginBottom: 18 }}>
+          {field("c", "Hidratos")}
+          {field("g", "Grasa")}
+        </div>
+        <div className="flex" style={{ gap: 8 }}>
+          <Btn
+            variant="diet"
+            onClick={() => {
+              const clean = {};
+              for (const k of ["kcal", "p", "c", "g"]) {
+                const n = Number(v[k]);
+                clean[k] = Number.isFinite(n) && n >= 0 ? n : base[k];
+              }
+              onSave(foodId, { ...clean, source: "etiqueta" });
+              onClose();
+            }}
+          >
+            Guardar
+          </Btn>
+          <Btn variant="quiet" onClick={onClose}>
+            Cancelar
+          </Btn>
+        </div>
+        {f.source === "etiqueta" && (
+          <button
+            onClick={() => {
+              onReset(foodId);
+              onClose();
+            }}
+            style={{
+              width: "100%",
+              marginTop: 12,
+              background: "none",
+              border: "none",
+              color: C.muted,
+              fontSize: 13,
+              cursor: "pointer",
+              fontFamily: FONT,
+              padding: 8,
+            }}
+          >
+            Volver a los valores genéricos
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function MealCard({
+  meal,
+  items,
+  onAdd,
+  onDeleteItem,
+  planEntries = [],
+  planGroups = [],
+  planFoods,
+  onTogglePlan,
+  onPickChoice,
+  onEditPlanFood,
+}) {
+  const extras = items.filter((it) => !it.planKey);
+  const checkedKeys = new Set(items.filter((it) => it.planKey).map((it) => it.planKey));
+  const planTotal = planEntries.reduce((a, e) => a + e.kcal, 0);
   const totals = items.reduce(
     (a, it) => ({
       kcal: a.kcal + it.kcal,
@@ -6461,12 +6953,16 @@ function MealCard({ meal, items, onAdd, onDeleteItem }) {
   );
   return (
     <Panel style={{ padding: 16, marginBottom: 12 }}>
-      <div className="flex items-center justify-between" style={{ marginBottom: items.length ? 10 : 0 }}>
+      <div
+        className="flex items-center justify-between"
+        style={{ marginBottom: items.length || planEntries.length ? 10 : 0 }}
+      >
         <div>
           <div style={{ color: C.chalk, fontSize: 15, fontWeight: 700 }}>{meal}</div>
           <div style={{ color: C.dim, fontSize: 12, marginTop: 2, fontVariantNumeric: "tabular-nums" }}>
             {Math.round(totals.kcal)} kcal · {Math.round(totals.protein)}P {Math.round(totals.carbs)}C{" "}
             {Math.round(totals.fat)}G
+            {planEntries.length > 0 && <span style={{ opacity: 0.75 }}> · plan {planTotal} kcal</span>}
           </div>
         </div>
         <button
@@ -6491,7 +6987,24 @@ function MealCard({ meal, items, onAdd, onDeleteItem }) {
           +
         </button>
       </div>
-      {items.map((it) => (
+      {planGroups.map((grp) => (
+        <PlanChoice key={grp.key} group={grp} planFoods={planFoods} onPick={(i) => onPickChoice(grp.key, i)} />
+      ))}
+      {planEntries.map((e) => (
+        <PlanRow
+          key={e.planKey}
+          entry={e}
+          checked={checkedKeys.has(e.planKey)}
+          onToggle={() => onTogglePlan(meal, e, checkedKeys.has(e.planKey))}
+          onEditFood={() => onEditPlanFood(e.foodId)}
+        />
+      ))}
+      {extras.length > 0 && planEntries.length > 0 && (
+        <div style={{ paddingTop: 10, borderTop: `1px solid ${C.line}` }}>
+          <Label>Fuera del plan</Label>
+        </div>
+      )}
+      {extras.map((it) => (
         <div
           key={it.id}
           className="flex items-center"
@@ -6512,7 +7025,7 @@ function MealCard({ meal, items, onAdd, onDeleteItem }) {
               {it.name}
             </div>
             <div style={{ color: C.dim, fontSize: 11, marginTop: 1 }}>
-              {it.grams}g · {it.kcal} kcal
+              {it.qtyLabel || `${it.grams}g`} · {it.kcal} kcal
             </div>
           </div>
           <button
@@ -6528,9 +7041,23 @@ function MealCard({ meal, items, onAdd, onDeleteItem }) {
   );
 }
 
-function FoodDiary({ food, foods, schedule, nutrition, onLogFood, onDeleteFoodItem, onSaveRecentFood }) {
+function FoodDiary({
+  food,
+  foods,
+  schedule,
+  nutrition,
+  plan,
+  planFoodOverrides,
+  onLogFood,
+  onDeleteFoodItem,
+  onSaveRecentFood,
+  onPickChoice,
+  onSetTemplate,
+  onEditPlanFood,
+}) {
   const [selected, setSelected] = useState(todayISO());
   const [addingMeal, setAddingMeal] = useState(null);
+  const [editingFood, setEditingFood] = useState(null);
 
   const dayLog = food[selected] || {};
   const consumed = sumDayMacros(dayLog);
@@ -6538,19 +7065,120 @@ function FoodDiary({ food, foods, schedule, nutrition, onLogFood, onDeleteFoodIt
   const targets = nutrition.profile ? computeNutritionTargets(nutrition.profile, nutrition.adjustment) : null;
   const dayTarget = targets ? (dayId ? targets.training : targets.rest) : null;
 
+  const planFoods = useMemo(() => mergePlanFoods(planFoodOverrides), [planFoodOverrides]);
+  const templateId = planTemplateIdFor(selected, schedule, plan.overrides);
+  const template = DIET_TEMPLATES[templateId];
+  const choices = plan.choices?.[selected] || plan.lastChoices || {};
+  const planTotals = useMemo(
+    () => planDayTotals(templateId, choices, planFoods),
+    [templateId, choices, planFoods]
+  );
+
+  /* Sin perfil en la calculadora, el objetivo del día es el del propio plan:
+     el usuario ya tiene uno escrito y no debería rellenar nada para verlo. */
+  const effectiveTarget =
+    dayTarget || {
+      calories: planTotals.kcal,
+      protein: Math.round(planTotals.protein),
+      carbs: Math.round(planTotals.carbs),
+      fat: Math.round(planTotals.fat),
+    };
+
+  /* Si se cambia una elección o la plantilla DESPUÉS de haber marcado algo,
+     lo registrado se quedaría con los valores viejos bajo una fila marcada
+     con los nuevos (las opciones de un grupo comparten `planKey`). Esto
+     resincroniza el diario con el plan que queda vigente. */
+  const resyncLoggedPlan = (nextChoices, nextTemplateId) => {
+    MEALS.forEach((meal) => {
+      const { entries } = planMealPlan(nextTemplateId, meal, nextChoices, planFoods);
+      (dayLog[meal] || [])
+        .filter((it) => it.planKey)
+        .forEach((it) => {
+          const match = entries.find((e) => e.planKey === it.planKey);
+          if (!match) {
+            onDeleteFoodItem(selected, meal, it.id);
+          } else if (match.kcal !== it.kcal || match.name !== it.name || match.qtyLabel !== it.qtyLabel) {
+            onDeleteFoodItem(selected, meal, it.id);
+            onLogFood(selected, meal, match);
+          }
+        });
+    });
+  };
+
+  const pickChoice = (key, index) => {
+    onPickChoice(selected, key, index);
+    resyncLoggedPlan({ ...choices, [key]: index }, templateId);
+  };
+
+  const switchTemplate = () => {
+    const next = templateId === "entreno" ? "descanso" : "entreno";
+    onSetTemplate(selected, next);
+    resyncLoggedPlan(choices, next);
+  };
+
+  /* Marcar una línea la registra en el diario; desmarcarla la quita. */
+  const togglePlanItem = (meal, entry, isChecked) => {
+    if (isChecked) {
+      const existing = (dayLog[meal] || []).find((it) => it.planKey === entry.planKey);
+      if (existing) onDeleteFoodItem(selected, meal, existing.id);
+    } else {
+      onLogFood(selected, meal, entry);
+    }
+  };
+
   return (
     <div>
       <FoodWeekStrip selected={selected} onSelect={setSelected} food={food} />
-      <DailyFoodSummary consumed={consumed} target={dayTarget} />
-      {MEALS.map((meal) => (
-        <MealCard
-          key={meal}
-          meal={meal}
-          items={dayLog[meal] || []}
-          onAdd={() => setAddingMeal(meal)}
-          onDeleteItem={(itemId) => onDeleteFoodItem(selected, meal, itemId)}
-        />
-      ))}
+
+      <Panel style={{ padding: 14, marginBottom: 12 }}>
+        <div className="flex items-center justify-between">
+          <div style={{ minWidth: 0 }}>
+            <Label>Plan del día</Label>
+            <div style={{ color: C.chalk, fontSize: 14, fontWeight: 700, marginTop: 4 }}>{template.label}</div>
+            <div style={{ color: C.dim, fontSize: 12, marginTop: 2, fontVariantNumeric: "tabular-nums" }}>
+              {planTotals.kcal} kcal · {Math.round(planTotals.protein)}P {Math.round(planTotals.carbs)}C{" "}
+              {Math.round(planTotals.fat)}G
+            </div>
+          </div>
+          <button
+            onClick={switchTemplate}
+            style={{
+              background: "transparent",
+              border: `1px solid ${C.line2}`,
+              borderRadius: 999,
+              padding: "8px 13px",
+              color: C.dietAccent,
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: "pointer",
+              fontFamily: FONT,
+              flexShrink: 0,
+            }}
+          >
+            Cambiar
+          </button>
+        </div>
+      </Panel>
+
+      <DailyFoodSummary consumed={consumed} target={effectiveTarget} />
+      {MEALS.map((meal) => {
+        const { entries, groups } = planMealPlan(templateId, meal, choices, planFoods);
+        return (
+          <MealCard
+            key={meal}
+            meal={meal}
+            items={dayLog[meal] || []}
+            planEntries={entries}
+            planGroups={groups}
+            planFoods={planFoods}
+            onTogglePlan={togglePlanItem}
+            onPickChoice={pickChoice}
+            onEditPlanFood={setEditingFood}
+            onAdd={() => setAddingMeal(meal)}
+            onDeleteItem={(itemId) => onDeleteFoodItem(selected, meal, itemId)}
+          />
+        );
+      })}
       {addingMeal && (
         <FoodPickerSheet
           meal={addingMeal}
@@ -6561,6 +7189,15 @@ function FoodDiary({ food, foods, schedule, nutrition, onLogFood, onDeleteFoodIt
             setAddingMeal(null);
           }}
           onClose={() => setAddingMeal(null)}
+        />
+      )}
+      {editingFood && (
+        <PlanFoodEditor
+          foodId={editingFood}
+          planFoods={planFoods}
+          onSave={onEditPlanFood}
+          onReset={(id) => onEditPlanFood(id, null)}
+          onClose={() => setEditingFood(null)}
         />
       )}
     </div>
@@ -6580,6 +7217,11 @@ function DietaView({
   onLogFood,
   onDeleteFoodItem,
   onSaveRecentFood,
+  plan,
+  planFoodOverrides,
+  onPickChoice,
+  onSetTemplate,
+  onEditPlanFood,
 }) {
   const [editing, setEditing] = useState(false);
   const { profile, weights, adjustment, mealCount } = nutrition;
@@ -6651,6 +7293,11 @@ function DietaView({
         onLogFood={onLogFood}
         onDeleteFoodItem={onDeleteFoodItem}
         onSaveRecentFood={onSaveRecentFood}
+        plan={plan}
+        planFoodOverrides={planFoodOverrides}
+        onPickChoice={onPickChoice}
+        onSetTemplate={onSetTemplate}
+        onEditPlanFood={onEditPlanFood}
       />
 
       {profile && !editing && (
@@ -6691,10 +7338,12 @@ export default function App() {
   const [nutrition, setNutrition] = useState(NUTRITION_DEFAULT);
   const [food, setFood] = useState({});
   const [foods, setFoods] = useState({});
+  const [plan, setPlan] = useState(PLAN_DEFAULT);
+  const [planFoodOverrides, setPlanFoodOverrides] = useState({});
 
   useEffect(() => {
     (async () => {
-      const [l, cfg, ses, md, sw, cex, nut, fd, fds] = await Promise.all([
+      const [l, cfg, ses, md, sw, cex, nut, fd, fds, pl, pfo] = await Promise.all([
         loadKey(K_LOG, {}),
         loadKey(K_CFG, {}),
         loadKey(K_SESSION, null),
@@ -6704,6 +7353,8 @@ export default function App() {
         loadKey(K_NUTRITION, NUTRITION_DEFAULT),
         loadKey(K_FOOD, {}),
         loadKey(K_FOODS, {}),
+        loadKey(K_PLAN, PLAN_DEFAULT),
+        loadKey(K_PLAN_FOODS, {}),
       ]);
       setLog(l || {});
       setMedia(md || {});
@@ -6721,6 +7372,8 @@ export default function App() {
       setNutrition(nut || NUTRITION_DEFAULT);
       setFood(fd || {});
       setFoods(fds || {});
+      setPlan({ ...PLAN_DEFAULT, ...(pl || {}) });
+      setPlanFoodOverrides(pfo || {});
       setReady(true);
     })();
   }, []);
@@ -6894,6 +7547,42 @@ export default function App() {
         [dateISO]: { ...day, [meal]: [...items, { ...entry, id: uid("fooditem") }] },
       };
       saveKey(K_FOOD, next);
+      return next;
+    });
+  }, []);
+
+  /* Elegir una opción de un grupo `choose`. Se guarda para esa fecha y
+     también como predeterminada para los días siguientes. */
+  const pickPlanChoice = useCallback((dateISO, key, index) => {
+    setPlan((prev) => {
+      const dayChoices = { ...(prev.choices[dateISO] || prev.lastChoices || {}), [key]: index };
+      const next = {
+        ...prev,
+        choices: { ...prev.choices, [dateISO]: dayChoices },
+        lastChoices: { ...prev.lastChoices, [key]: index },
+      };
+      saveKey(K_PLAN, next);
+      return next;
+    });
+  }, []);
+
+  /* Forzar plantilla (entreno/descanso) para una fecha concreta. */
+  const setPlanTemplate = useCallback((dateISO, templateId) => {
+    setPlan((prev) => {
+      const next = { ...prev, overrides: { ...prev.overrides, [dateISO]: templateId } };
+      saveKey(K_PLAN, next);
+      return next;
+    });
+  }, []);
+
+  /* Corregir los valores de un alimento del plan con los de su etiqueta.
+     Pasar null como valores lo devuelve a la tabla genérica. */
+  const editPlanFood = useCallback((foodId, values) => {
+    setPlanFoodOverrides((prev) => {
+      const next = { ...prev };
+      if (values) next[foodId] = values;
+      else delete next[foodId];
+      saveKey(K_PLAN_FOODS, next);
       return next;
     });
   }, []);
@@ -7108,6 +7797,11 @@ export default function App() {
                 onLogFood={logFood}
                 onDeleteFoodItem={deleteFoodItem}
                 onSaveRecentFood={saveRecentFood}
+                plan={plan}
+                planFoodOverrides={planFoodOverrides}
+                onPickChoice={pickPlanChoice}
+                onSetTemplate={setPlanTemplate}
+                onEditPlanFood={editPlanFood}
               />
             )}
             {view === "progreso" && (
