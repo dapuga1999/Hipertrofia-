@@ -175,8 +175,10 @@ reparto anterior.
   militar → elevaciones laterales → reverse pec deck → curl con mancuernas →
   curl bayesian.
 - Día 2 — Espalda + Tríceps (7 ejercicios, 19 series): jalón al pecho → jalón
-  unilateral → seal row → remo en máquina T → remo unilateral en polea →
-  extensión de tríceps sobre la cabeza → press francés.
+  unilateral → seal row → remo en máquina T → **remo unilateral en máquina** →
+  extensión de tríceps sobre la cabeza → press francés. Ojo: el remo
+  unilateral del Día 2 es **en máquina** y el del Día 5 **en polea**; son dos
+  ejercicios distintos con historiales separados, no los unifiques.
 - Día 3 — Pierna (6 ejercicios), orden exacto: abducción → curl femoral
   tumbado → extensión de cuádriceps → hack squat → **hip thrust** → gemelos.
   **Sin prensa.** El hip thrust sustituyó al peso muerto rumano. Primero
@@ -211,8 +213,9 @@ reparto anterior.
   cabeza → extensión de cuádriceps → curl femoral sentado → peso muerto
   rumano → gemelos. El rumano salió del Día 3 (lo sustituyó el hip thrust) y
   reapareció aquí, así que la rutina no se queda sin bisagra de cadera.
-  El remo unilateral, el press francés y la extensión de tríceps se repiten
-  del Día 2 a propósito: así los pidió. En los días con dos sesiones del
+  El press francés y la extensión de tríceps se repiten del Día 2 a propósito:
+  así los pidió. El remo unilateral no: el del Día 2 es en máquina y este en
+  polea. En los días con dos sesiones del
   mismo músculo, la segunda lleva menos series (el bloque de tríceps es 3+3
   en el Día 2 y 3+2 en el Día 5).
 - Total semanal: 98 series (23 + 19 + 17 + 19 + 20).
