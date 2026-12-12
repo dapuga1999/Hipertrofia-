@@ -2224,6 +2224,7 @@ const K_CFG = "hipertrofia:config:v1";
 const K_SESSION = "hipertrofia:session:v1";
 const K_MEDIA = "hipertrofia:media:v1";
 const K_SWAPS = "hipertrofia:swaps:v1";
+const K_ORDER = "hipertrofia:order:v1"; // orden personalizado por día: dayId → permutación
 const K_EXERCISES = "hipertrofia:exercises:v1";
 const K_NUTRITION = "hipertrofia:nutrition:v1";
 const NUTRITION_DEFAULT = { profile: null, weights: [], adjustment: null, mealCount: 4 };
@@ -2961,20 +2962,47 @@ const getDay = (id) => DAYS.find((d) => d.id === id) || null;
    `ex` de cada slot al leerlo. Todo lo demás del slot (series, reps, RIR,
    descanso) sigue viniendo de DAYS tal cual. */
 const swapKey = (dayId, index) => `${dayId}:${index}`;
-function getEffectiveDay(dayId, swaps, customExercises) {
+
+/* El orden personalizado (hipertrofia:order:v1, dayId → permutación de los
+   índices originales) se aplica DESPUÉS de las sustituciones, nunca antes:
+   así cada slot se lleva su sustitución consigo al moverse. Si la permutación
+   no cuadra con los slots que hay ahora (porque la rutina cambió de tamaño),
+   se descarta entera en vez de mostrar algo a medias — el fallo que daban las
+   sustituciones viejas cuando se reescribió la rutina. */
+function validOrder(order, n) {
+  if (!Array.isArray(order) || order.length !== n) return null;
+  const visto = new Set();
+  for (const i of order) {
+    if (!Number.isInteger(i) || i < 0 || i >= n || visto.has(i)) return null;
+    visto.add(i);
+  }
+  return order;
+}
+
+/* Cada slot devuelto lleva `oi`, su índice ORIGINAL en DAYS. Las
+   sustituciones se guardan contra ese índice, no contra la posición en la
+   que se muestra, así que reordenar no las descoloca. */
+function getEffectiveDay(dayId, swaps, customExercises, order) {
   const day = getDay(dayId);
-  if (!day || !swaps) return day;
+  if (!day) return day;
   const all = mergeExercises(customExercises);
   let changed = false;
-  const slots = day.slots.map((slot, i) => {
-    const exId = swaps[swapKey(dayId, i)];
+
+  let slots = day.slots.map((slot, i) => {
+    const exId = swaps && swaps[swapKey(dayId, i)];
     if (exId && exId !== slot.ex && all[exId]) {
       changed = true;
-      return { ...slot, ex: exId };
+      return { ...slot, ex: exId, oi: i };
     }
-    return slot;
+    return { ...slot, oi: i };
   });
-  return changed ? { ...day, slots } : day;
+
+  const perm = validOrder(order && order[dayId], slots.length);
+  if (perm) {
+    slots = perm.map((oi) => slots[oi]);
+    changed = true;
+  }
+  return changed ? { ...day, slots } : { ...day, slots };
 }
 
 /* --- MINIATURA ------------------------------------------------------------- */
@@ -3911,8 +3939,11 @@ function WorkoutScreen({ day, session, setSession, log, saveSet, videos, media, 
   const history = log[slot.ex] || [];
   const prog = getProgression(history, slot.repRange);
 
-  const prevGroup = idx > 0 ? getExercise(day.slots[idx - 1].ex, customExercises).muscleGroup : null;
-  const startsGroup = ex.muscleGroup !== prevGroup;
+  /* El calentamiento sale la PRIMERA vez que aparece ese grupo en el día, no
+     cada vez que cambia: con el orden personalizado se puede volver a un
+     grupo ya calentado (pecho → hombro → pecho) y no tiene sentido repetirlo. */
+  const startsGroup =
+    day.slots.findIndex((sl) => getExercise(sl.ex, customExercises).muscleGroup === ex.muscleGroup) === idx;
 
   useEffect(() => {
     setSession((s) => ({ ...s, currentIndex: idx }));
@@ -4220,11 +4251,11 @@ function WorkoutScreen({ day, session, setSession, log, saveSet, videos, media, 
 /* ============================================================================
    15. INICIO
    ========================================================================== */
-function HomeView({ log, schedule, swaps, customExercises, onGo, onStart }) {
+function HomeView({ log, schedule, swaps, order, customExercises, onGo, onStart }) {
   const today = todayISO();
   const week = weekOf(today);
   const dayId = dayIdFor(today, schedule);
-  const day = getEffectiveDay(dayId, swaps, customExercises);
+  const day = getEffectiveDay(dayId, swaps, customExercises, order);
   const p = dayProgress(log, day, today);
   const st = day ? dayStats(day) : null;
   const totalSets = Object.values(log).reduce(
@@ -4328,7 +4359,7 @@ function HomeView({ log, schedule, swaps, customExercises, onGo, onStart }) {
 /* ============================================================================
    16. VISTA RUTINA — CALENDARIO + LISTA DE EJERCICIOS
    ========================================================================== */
-function WeekStrip({ selected, onSelect, log, schedule, swaps, customExercises }) {
+function WeekStrip({ selected, onSelect, log, schedule, swaps, order, customExercises }) {
   const week = useMemo(() => weekOf(selected), [selected]);
   const d0 = fromISO(week[0]);
   const d6 = fromISO(week[6]);
@@ -4367,7 +4398,7 @@ function WeekStrip({ selected, onSelect, log, schedule, swaps, customExercises }
       <div className="flex" style={{ gap: 6 }}>
         {week.map((dt, i) => {
           const dayId = dayIdFor(dt, schedule);
-          const day = getEffectiveDay(dayId, swaps, customExercises);
+          const day = getEffectiveDay(dayId, swaps, customExercises, order);
           const p = dayProgress(log, day, dt);
           const isSel = dt === selected;
           const isToday = dt === todayISO();
@@ -4425,7 +4456,7 @@ function WeekStrip({ selected, onSelect, log, schedule, swaps, customExercises }
   );
 }
 
-function ExerciseRow({ slot, index, videos, media, log, dateISO, isSwapped, onOpen, onToggle, onSwap, customExercises }) {
+function ExerciseRow({ slot, index, videos, media, log, dateISO, isSwapped, onOpen, onToggle, onSwap, customExercises, reordering, onMove, isFirst, isLast }) {
   const ex = getExercise(slot.ex, customExercises);
   const p = slotProgress(log, slot, dateISO);
   const scheme = Array.from({ length: slot.sets }, (_, i) => {
@@ -4439,7 +4470,7 @@ function ExerciseRow({ slot, index, videos, media, log, dateISO, isSwapped, onOp
       style={{ gap: 14, padding: "12px 4px", borderBottom: `1px solid ${C.line}` }}
     >
       <button
-        onClick={() => onOpen(index)}
+        onClick={() => !reordering && onOpen(index)}
         className="flex items-center"
         style={{
           flex: 1,
@@ -4480,6 +4511,32 @@ function ExerciseRow({ slot, index, videos, media, log, dateISO, isSwapped, onOp
           </div>
         </div>
       </button>
+      {reordering ? (
+        <div className="flex" style={{ gap: 6, flexShrink: 0 }}>
+          {[["▲", -1, isFirst], ["▼", 1, isLast]].map(([txt, dir, off]) => (
+            <button
+              key={txt}
+              onClick={() => !off && onMove(index, dir)}
+              disabled={off}
+              aria-label={dir < 0 ? "Subir ejercicio" : "Bajar ejercicio"}
+              style={{
+                width: 38,
+                height: 38,
+                borderRadius: 10,
+                border: `1px solid ${off ? C.line : C.line2}`,
+                background: off ? "transparent" : C.panel2,
+                color: off ? C.line2 : C.chalk,
+                fontSize: 13,
+                cursor: off ? "default" : "pointer",
+                padding: 0,
+                fontFamily: FONT,
+              }}
+            >
+              {txt}
+            </button>
+          ))}
+        </div>
+      ) : (
       <button
         onClick={() => onSwap(index)}
         aria-label={isSwapped ? "Ejercicio sustituido. Cambiar de nuevo" : "Sustituir ejercicio"}
@@ -4506,6 +4563,7 @@ function ExerciseRow({ slot, index, videos, media, log, dateISO, isSwapped, onOp
           />
         </svg>
       </button>
+      )}
       <button
         onClick={() => onToggle(index)}
         aria-label={p.complete ? "Marcar como pendiente" : "Marcar como completado"}
@@ -5101,12 +5159,15 @@ function RoutineView({
   onCreateExercise,
   onUpdateExercise,
   onDeleteExercise,
+  order,
+  onSetOrder,
 }) {
   const [picking, setPicking] = useState(false);
   const [swapIndex, setSwapIndex] = useState(null);
+  const [reordering, setReordering] = useState(false);
   const dayId = dayIdFor(selected, schedule);
   const rawDay = getDay(dayId);
-  const day = getEffectiveDay(dayId, swaps, customExercises);
+  const day = getEffectiveDay(dayId, swaps, customExercises, order);
   const p = dayProgress(log, day, selected);
   const d = fromISO(selected);
   const dateLabel = `${WD[(d.getDay() + 6) % 7]}. ${String(d.getDate()).padStart(2, "0")}/${String(
@@ -5122,6 +5183,7 @@ function RoutineView({
           log={log}
           schedule={schedule}
           swaps={swaps}
+          order={order}
           customExercises={customExercises}
         />
       </div>
@@ -5199,6 +5261,41 @@ function RoutineView({
               <span style={{ color: C.signal, fontSize: 12, fontWeight: 600 }}>Cambiar</span>
             </button>
 
+            <div className="flex items-center justify-between" style={{ padding: "0 4px 6px" }}>
+              <button
+                onClick={() => setReordering((r) => !r)}
+                style={{
+                  background: reordering ? "rgba(10,132,255,0.12)" : "transparent",
+                  border: `1px solid ${reordering ? C.signal : C.line}`,
+                  borderRadius: 999,
+                  padding: "7px 13px",
+                  color: reordering ? C.signal : C.muted,
+                  fontSize: 12,
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  fontFamily: FONT,
+                }}
+              >
+                {reordering ? "Listo" : "↕ Reordenar"}
+              </button>
+              {order && order[dayId] && (
+                <button
+                  onClick={() => onSetOrder(dayId, null)}
+                  style={{
+                    background: "none",
+                    border: "none",
+                    color: C.muted,
+                    fontSize: 12,
+                    cursor: "pointer",
+                    fontFamily: FONT,
+                    padding: "7px 4px",
+                  }}
+                >
+                  Restaurar orden
+                </button>
+              )}
+            </div>
+
             {day.slots.map((slot, i) => (
               <ExerciseRow
                 key={i}
@@ -5208,11 +5305,21 @@ function RoutineView({
                 media={media}
                 log={log}
                 dateISO={selected}
-                isSwapped={slot.ex !== rawDay.slots[i].ex}
+                isSwapped={slot.ex !== rawDay.slots[slot.oi].ex}
                 onOpen={(idx) => onOpenExercise(day.id, idx, selected)}
                 onToggle={(idx) => onOpenExercise(day.id, idx, selected)}
                 onSwap={setSwapIndex}
                 customExercises={customExercises}
+                reordering={reordering}
+                isFirst={i === 0}
+                isLast={i === day.slots.length - 1}
+                onMove={(from, dir) => {
+                  const to = from + dir;
+                  if (to < 0 || to >= day.slots.length) return;
+                  const perm = day.slots.map((sl) => sl.oi);
+                  [perm[from], perm[to]] = [perm[to], perm[from]];
+                  onSetOrder(day.id, perm);
+                }}
               />
             ))}
 
@@ -5306,20 +5413,20 @@ function RoutineView({
       {swapIndex !== null && day && (
         <ExerciseSwapSheet
           currentExId={day.slots[swapIndex].ex}
-          originalExId={rawDay.slots[swapIndex].ex}
+          originalExId={rawDay.slots[day.slots[swapIndex].oi].ex}
           log={log}
           customExercises={customExercises}
           onPick={(exId) => {
-            onSetExerciseSwap(dayId, swapIndex, exId);
+            onSetExerciseSwap(dayId, day.slots[swapIndex].oi, exId);
             setSwapIndex(null);
           }}
           onRestore={() => {
-            onSetExerciseSwap(dayId, swapIndex, null);
+            onSetExerciseSwap(dayId, day.slots[swapIndex].oi, null);
             setSwapIndex(null);
           }}
           onCreateExercise={(data) => {
             const id = onCreateExercise(data);
-            onSetExerciseSwap(dayId, swapIndex, id);
+            onSetExerciseSwap(dayId, day.slots[swapIndex].oi, id);
             setSwapIndex(null);
           }}
           onUpdateExercise={onUpdateExercise}
@@ -5334,7 +5441,7 @@ function RoutineView({
 /* ============================================================================
    17. HISTORIAL GLOBAL
    ========================================================================== */
-function HistoryView({ log, openSheet, swaps, customExercises }) {
+function HistoryView({ log, openSheet, swaps, order, customExercises }) {
   // Recorre las claves del log, no el catálogo: un ejercicio propio ya
   // borrado no está en el catálogo pero su historial debe seguir viéndose.
   const entries = Object.keys(log)
@@ -5346,7 +5453,7 @@ function HistoryView({ log, openSheet, swaps, customExercises }) {
   // propio o del catálogo ampliado no aparece nunca en DAYS en crudo.
   const slotFor = (exId) => {
     for (const d of DAYS) {
-      const eff = getEffectiveDay(d.id, swaps, customExercises);
+      const eff = getEffectiveDay(d.id, swaps, customExercises, order);
       const s = eff.slots.find((x) => x.ex === exId);
       if (s) return s;
     }
@@ -7378,17 +7485,19 @@ export default function App() {
   const [nutrition, setNutrition] = useState(NUTRITION_DEFAULT);
   const [food, setFood] = useState({});
   const [foods, setFoods] = useState({});
+  const [order, setOrder] = useState({});
   const [plan, setPlan] = useState(PLAN_DEFAULT);
   const [planFoodOverrides, setPlanFoodOverrides] = useState({});
 
   useEffect(() => {
     (async () => {
-      const [l, cfg, ses, md, sw, cex, nut, fd, fds, pl, pfo] = await Promise.all([
+      const [l, cfg, ses, md, sw, ord, cex, nut, fd, fds, pl, pfo] = await Promise.all([
         loadKey(K_LOG, {}),
         loadKey(K_CFG, {}),
         loadKey(K_SESSION, null),
         loadKey(K_MEDIA, {}),
         loadKey(K_SWAPS, {}),
+        loadKey(K_ORDER, {}),
         loadKey(K_EXERCISES, {}),
         loadKey(K_NUTRITION, NUTRITION_DEFAULT),
         loadKey(K_FOOD, {}),
@@ -7408,6 +7517,7 @@ export default function App() {
       if (cfg?.schedule) setSchedule(cfg.schedule);
       if (ses) setSession(ses);
       setSwaps(sw || {});
+      setOrder(ord || {});
       setCustomExercises(cex || {});
       setNutrition(nut || NUTRITION_DEFAULT);
       setFood(fd || {});
@@ -7466,6 +7576,18 @@ export default function App() {
       if (exId) next[key] = exId;
       else delete next[key];
       saveKey(K_SWAPS, next);
+      return next;
+    });
+  }, []);
+
+  /* Guarda el orden de un día como permutación de los índices originales.
+     Pasar null lo devuelve al orden de la rutina. */
+  const setDayOrder = useCallback((dayId, perm) => {
+    setOrder((prev) => {
+      const next = { ...prev };
+      if (perm) next[dayId] = perm;
+      else delete next[dayId];
+      saveKey(K_ORDER, next);
       return next;
     });
   }, []);
@@ -7773,7 +7895,7 @@ export default function App() {
     ["perfil", "Perfil"],
   ];
 
-  const sessionDay = session ? getEffectiveDay(session.dayId, swaps, customExercises) : null;
+  const sessionDay = session ? getEffectiveDay(session.dayId, swaps, customExercises, order) : null;
 
   return (
     <div
@@ -7806,6 +7928,7 @@ export default function App() {
                 log={log}
                 schedule={schedule}
                 swaps={swaps}
+                order={order}
                 customExercises={customExercises}
                 onGo={(dateISO) => {
                   setSelected(dateISO);
@@ -7825,6 +7948,8 @@ export default function App() {
                 setDayForDate={setDayForDate}
                 onOpenExercise={openExercise}
                 swaps={swaps}
+                order={order}
+                onSetOrder={setDayOrder}
                 onSetExerciseSwap={setExerciseSwap}
                 customExercises={customExercises}
                 onCreateExercise={createExercise}
@@ -7854,7 +7979,7 @@ export default function App() {
               />
             )}
             {view === "progreso" && (
-              <HistoryView log={log} openSheet={openSheet} swaps={swaps} customExercises={customExercises} />
+              <HistoryView log={log} openSheet={openSheet} swaps={swaps} order={order} customExercises={customExercises} />
             )}
             {view === "perfil" && (
               <SettingsView
