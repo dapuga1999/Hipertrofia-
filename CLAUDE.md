@@ -166,11 +166,10 @@ Están en la constante `DAYS`. Son de un entrenador: no las cambies por tu
 cuenta ni "optimices" nada. Solo las cambia el usuario, pidiéndolo
 explícitamente.
 
-**El 12/12/2026 el usuario reescribió los Días 1 y 2 desde una libreta suya.**
-Los Días 3, 4 y 5 siguen siendo los originales y **están pendientes**: va a
-pasar el resto de la libreta. Hasta entonces la rutina es incoherente a
-propósito (el Día 4 replica un Día 1 que ya no existe, el Día 5 bebe de un Día
-2 que ya no existe). No lo "arregles" por tu cuenta: espera su foto.
+**El 12/12/2026 el usuario reescribió la rutina desde una libreta suya.** Los
+Días 1-4 ya están puestos; el **Día 5 sigue siendo el original y está
+pendiente** de su foto. Hasta entonces no cuadra con el resto: no lo
+"arregles" por tu cuenta.
 
 - Día 1 — Pecho + Bíceps + Hombro (8 ejercicios, 23 series): fondos en
   paralelas → press inclinado con barra → press plano en máquina → press
@@ -179,12 +178,27 @@ propósito (el Día 4 replica un Día 1 que ya no existe, el Día 5 bebe de un D
 - Día 2 — Espalda + Tríceps (7 ejercicios, 19 series): jalón al pecho → jalón
   unilateral → seal row → remo en máquina T → remo unilateral en polea →
   extensión de tríceps sobre la cabeza → press francés.
-- Día 3, orden exacto: abducción → curl femoral tumbado → extensión de
-  cuádriceps → hack squat → peso muerto rumano → gemelos. **Sin prensa.**
+- Día 3 — Pierna (6 ejercicios), orden exacto: abducción → curl femoral
+  tumbado → extensión de cuádriceps → hack squat → **hip thrust** → gemelos.
+  **Sin prensa.** El hip thrust sustituyó al peso muerto rumano y heredó los
+  parámetros de ese slot (3×6-10, RIR 2/1/1), que eran conservadores por la
+  carga lumbar del rumano; se le avisó de que para hip thrust seguramente
+  quiera apurar más, y de momento lo dejó así.
+- Día 4 — Pecho + Bíceps + Hombro (7 ejercicios): press plano convergente →
+  press inclinado con barra → pec deck → elevación lateral en polea → reverse
+  pec deck → curl inclinado con mancuernas → curl predicador. **Ya no replica
+  al Día 1**: comparte el press inclinado con barra y el reverse pec deck, y
+  el resto son variantes distintas del mismo patrón (máquina convergente en
+  vez de fondos, pec deck en vez de press plano, laterales en polea en vez de
+  mancuerna, y los otros dos curls).
 - **El press militar ya está permitido.** El prompt original decía "no añadir
   press militar salvo que posteriormente se solicite"; lo solicitó el
   12/12/2026 y está en el Día 1 como `overhead-press`. La regla anterior de
   mantener el catálogo de hombro sin empujes verticales ya no aplica.
+- `optionalLast` era un flag muerto en el slot del peso muerto rumano (nadie
+  lo leía nunca, venía del "2-3 series" del plan original). Desapareció con
+  el rumano el 12/12. No lo reintroduzcas: si algún día hace falta una serie
+  opcional, habrá que implementarla de verdad.
 - Los parámetros de los ejercicios que entraron el 12/12 los puso Claude
   siguiendo el patrón del propio usuario, con su visto bueno, porque la
   libreta no los traía: básicos 3×6-10 RIR 1/0/0 con 2,5-3 min, aislamiento
