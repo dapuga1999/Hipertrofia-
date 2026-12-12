@@ -5460,6 +5460,34 @@ function HistoryView({ log, openSheet, swaps, order, customExercises }) {
     return null;
   };
 
+  /* Agrupado por músculo. El orden lo marcan los grupos de la rutina
+     (MUSCLE_GROUPS = las claves de WARMUP); detrás van los finos del catálogo
+     ampliado (Cuádriceps, Glúteo, Core…) y los de ejercicios propios, en
+     alfabético, y del todo al final los huérfanos: ejercicios borrados cuyo
+     historial se conserva y que getExercise devuelve con grupo "—". */
+  const grupos = useMemo(() => {
+    const porGrupo = new Map();
+    entries.forEach((e) => {
+      const g = getExercise(e.id, customExercises).muscleGroup || "—";
+      if (!porGrupo.has(g)) porGrupo.set(g, []);
+      porGrupo.get(g).push(e);
+    });
+    /* Orden propio, no el de MUSCLE_GROUPS: ese sale de las claves de WARMUP,
+       que quedaron en el orden de la rutina antigua (bíceps primero). Aquí
+       interesa leer de grande a pequeño. */
+    const ORDEN = ["Pecho", "Espalda", "Hombro", "Bíceps", "Tríceps", "Pierna"];
+    const presentes = [...porGrupo.keys()];
+    const deRutina = ORDEN.filter((g) => porGrupo.has(g));
+    const resto = presentes
+      .filter((g) => !ORDEN.includes(g) && g !== "—")
+      .sort((a, b) => a.localeCompare(b, "es"));
+    const huerfanos = porGrupo.has("—") ? ["—"] : [];
+    return [...deRutina, ...resto, ...huerfanos].map((g) => ({
+      group: g === "—" ? "Sin grupo" : g,
+      items: porGrupo.get(g),
+    }));
+  }, [entries, customExercises]);
+
   return (
     <div style={{ padding: "26px 18px 30px", paddingTop: "calc(26px + env(safe-area-inset-top, 0px))" }}>
       <Label>Historial</Label>
@@ -5472,7 +5500,19 @@ function HistoryView({ log, openSheet, swaps, order, customExercises }) {
           recomendación de peso para cada ejercicio.
         </div>
       )}
-      {entries.map(({ id, history }) => {
+      {grupos.map(({ group, items }) => (
+        <div key={group} style={{ marginBottom: 22 }}>
+          <div
+            className="flex items-baseline justify-between"
+            style={{ marginBottom: 9, padding: "0 2px" }}
+          >
+            <Label>{group}</Label>
+            <span style={{ color: C.dim, fontSize: 11, fontVariantNumeric: "tabular-nums" }}>
+              {items.length}
+            </span>
+          </div>
+          {items.map(({ id, history }) => {
+
         const last = history[0];
         const slot = slotFor(id) || { ex: id, repRange: [last.repMin, last.repMax] };
         const prog = getProgression(history, slot.repRange);
@@ -5516,7 +5556,9 @@ function HistoryView({ log, openSheet, swaps, order, customExercises }) {
             </div>
           </button>
         );
-      })}
+          })}
+        </div>
+      ))}
     </div>
   );
 }

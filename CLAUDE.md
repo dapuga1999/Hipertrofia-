@@ -80,6 +80,14 @@ Publicado en `https://dapuga1999.github.io/Hipertrofia-`.
   están en ningún catálogo ni sustitución activa (ejercicio propio borrado).
   `HistoryView` recorre `Object.keys(log)`, no el catálogo, precisamente para
   no perder esas entradas huérfanas.
+- `HistoryView` agrupa por `muscleGroup` con un **orden propio** (Pecho,
+  Espalda, Hombro, Bíceps, Tríceps, Pierna), no con `MUSCLE_GROUPS`: ese sale
+  de las claves de `WARMUP`, que quedaron en el orden de la rutina antigua
+  (bíceps primero) y ahí sí importa, porque es el orden del selector de
+  sustituciones. Detrás van los grupos finos del catálogo ampliado y los de
+  ejercicios propios en alfabético, y al final "Sin grupo", que recoge los
+  huérfanos: ejercicios borrados cuyo historial sigue vivo y que
+  `getExercise` devuelve con `muscleGroup: "—"`.
 
 ## Nutrición (pestaña Dieta)
 
