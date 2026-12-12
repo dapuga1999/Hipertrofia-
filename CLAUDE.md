@@ -54,6 +54,15 @@ Publicado en `https://dapuga1999.github.io/Hipertrofia-`.
   `${dayId}:${index}` → id de ejercicio) se aplican con `getEffectiveDay(dayId,
   swaps, customExercises)`, que sobrescribe solo el campo `ex` de cada slot.
   `DAYS` en crudo no se toca nunca; `getDay(id)` sigue devolviendo el original.
+- **Las sustituciones van por POSICIÓN, no por ejercicio.** Si `DAYS` cambia,
+  una sustitución vieja pasa a tapar un ejercicio distinto del que se
+  sustituyó, y la app no avisa: simplemente muestra otra cosa. Pasó de verdad
+  el 12/12/2026 — tras reescribir la rutina, el Día 4 le salía con "Aperturas
+  en polea" y "Curl con barra" por dos swaps antiguos en `d4:0` y `d4:2`.
+  Por eso Perfil tiene un bloque "Sustituciones de ejercicio" que dice cuántas
+  hay y permite borrarlas todas (`clearSwaps`): una a una no había forma de
+  saber cuáles existían. **Si el usuario dice que un día no le sale como
+  debería, esto es lo primero que hay que mirar**, antes de tocar `DAYS`.
 - Cualquier vista que calcule progreso o listas de ejercicios a partir de un
   día debe usar `getEffectiveDay`, no `getDay`, o mostrará series/estado del
   ejercicio equivocado tras una sustitución.

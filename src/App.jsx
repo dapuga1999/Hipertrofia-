@@ -5417,8 +5417,10 @@ function HistoryView({ log, openSheet, swaps, customExercises }) {
 /* ============================================================================
    18. AJUSTES
    ========================================================================== */
-function SettingsView({ videos, media, onSetVideo, onSetMedia, onReset, customExercises }) {
+function SettingsView({ videos, media, onSetVideo, onSetMedia, onReset, customExercises, swaps, onClearSwaps }) {
   const [confirm, setConfirm] = useState(false);
+  const [confirmSwaps, setConfirmSwaps] = useState(false);
+  const swapCount = Object.keys(swaps || {}).length;
   const allExercises = mergeExercises(customExercises);
   const exerciseCount = Object.keys(allExercises).length;
   const missing = Object.keys(allExercises).filter((id) => !(videos[id] && videos[id].videoId)).length;
@@ -5547,6 +5549,44 @@ function SettingsView({ videos, media, onSetVideo, onSetMedia, onReset, customEx
           </div>
         );
       })}
+
+      {/* Las sustituciones del botón ⇄ se guardan por POSICIÓN (día:índice), así
+          que si la rutina cambia, una sustitución vieja cae sobre un ejercicio
+          distinto. Sin esto no hay manera de verlas ni de quitarlas en bloque. */}
+      <div style={{ marginTop: 26 }}>
+        <Label style={{ marginBottom: 8 }}>Sustituciones de ejercicio</Label>
+        <p style={{ color: C.muted, fontSize: 13, lineHeight: 1.55, margin: "0 0 12px" }}>
+          {swapCount === 0
+            ? "No tienes ninguna. Los cinco días muestran la rutina tal cual."
+            : `Tienes ${swapCount} ${swapCount === 1 ? "ejercicio sustituido" : "ejercicios sustituidos"} con el botón ⇄. Se guardan por posición, así que si la rutina ha cambiado desde que la hiciste, puede estar tapando el ejercicio que toca.`}
+        </p>
+        {swapCount > 0 &&
+          (!confirmSwaps ? (
+            <Btn variant="quiet" onClick={() => setConfirmSwaps(true)}>
+              Deshacer todas las sustituciones
+            </Btn>
+          ) : (
+            <Panel style={{ padding: 16, borderColor: C.signal }}>
+              <p style={{ color: C.chalk, fontSize: 14, margin: "0 0 14px", lineHeight: 1.5 }}>
+                Los cinco días vuelven a los ejercicios de la rutina. Tu historial no se toca.
+              </p>
+              <div className="flex gap-2">
+                <Btn
+                  variant="signal"
+                  onClick={() => {
+                    onClearSwaps();
+                    setConfirmSwaps(false);
+                  }}
+                >
+                  Deshacer
+                </Btn>
+                <Btn variant="quiet" onClick={() => setConfirmSwaps(false)}>
+                  Cancelar
+                </Btn>
+              </div>
+            </Panel>
+          ))}
+      </div>
 
       <div style={{ marginTop: 26 }}>
         {!confirm ? (
@@ -7430,6 +7470,15 @@ export default function App() {
     });
   }, []);
 
+  /* Borra todas las sustituciones de golpe. Hace falta porque van por posición
+     (día:índice): cuando la rutina cambia, una sustitución vieja pasa a tapar
+     un ejercicio distinto del que se sustituyó, y una a una no hay forma de
+     saber cuáles hay. El historial no se toca: va por id de ejercicio. */
+  const clearSwaps = useCallback(() => {
+    setSwaps({});
+    saveKey(K_SWAPS, {});
+  }, []);
+
   const createExercise = useCallback((data) => {
     const id = `custom-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     const ex = normalizeExercise({
@@ -7815,6 +7864,8 @@ export default function App() {
                 onSetMedia={setMediaFor}
                 onReset={resetAll}
                 customExercises={customExercises}
+                swaps={swaps}
+                onClearSwaps={clearSwaps}
               />
             )}
           </>
