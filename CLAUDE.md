@@ -350,11 +350,54 @@ No subir peso solo porque la primera serie llegue al tope.
 Móvil primero, y concretamente: móvil con las manos sudadas, entre series, con
 prisa. Áreas de toque grandes, jerarquía clara, cero adornos.
 
-- Paleta: negro/grafito + un único azul de acento (`#0A84FF`), **excepto la
-  pestaña Dieta**, que usa verde (`C.dietAccent`, `#30D158`) para diferenciar
-  nutrición de entrenamiento a propósito. `Btn` tiene variante `"diet"` y
-  `Chart` acepta un prop `color` (por defecto el azul) precisamente para
-  esto — no generalices el azul de vuelta ahí pensando que es un descuido.
+### Sistema de temas (12/12/2026)
+
+- **`C` ya no guarda colores: guarda `"var(--x)"`.** Los valores reales están
+  en el `<style>` de `index.html`, en dos bloques: `:root[data-theme="dark"]`
+  y `:root[data-theme="light"]`. Cambiar el tema es poner `data-theme` en
+  `<html>`; el navegador repinta solo, sin re-render de React ni pasar el tema
+  por props a los ~60 componentes. **Todo token tiene que existir en los dos
+  bloques** o el tema claro hereda un color oscuro sin avisar.
+- Consecuencia a tener presente: `C.chalk` es la cadena `"var(--chalk)"`, no
+  un hex. Sirve para CSS y para atributos `fill`/`stroke` de SVG, pero **no**
+  para aritmética de color ni para un `<canvas>`. Si algún día hace falta el
+  valor real: `getComputedStyle(document.documentElement).getPropertyValue("--chalk")`.
+- **Nunca pongas un color literal en un estilo nuevo.** Si falta un token,
+  añádelo a los dos bloques. Las dos únicas excepciones vivas son el `#000`
+  del iframe de vídeo (letterbox, negro en ambos temas) y los acentos, que
+  son iguales en ambos.
+- Acento por área, según el brief de identidad: violeta `--brand` `#8B5CF6`
+  (marca, IA, acciones principales, Inicio y Perfil), azul `--train` `#3B82F6`
+  (entrenamiento), verde `--diet` `#22C55E` (nutrición), ámbar `--prog`
+  `#F59E0B` (progreso). `C.signal` **es el azul de entrenamiento**: se llama
+  así por herencia, porque era el acento único de la app. La píldora activa de
+  la barra inferior usa `color-mix` del acento de su área al 14%.
+- El CTA del Dashboard ("Empezar entrenamiento" en Inicio) usa `variant="brand"`
+  (violeta, acción principal de la app); el mismo botón dentro de la pestaña
+  Rutina sigue en `"signal"` porque ya está en contexto de entrenamiento. No
+  los unifiques.
+- **El tema se aplica antes del primer pintado**, con un script inline sin
+  `defer` en el `<head>`. Si eso se moviera a React, el primer frame saldría
+  con el tema por defecto y se vería el destello. `applyTheme()` en `App.jsx`
+  repite ese mismo cálculo: si tocas uno, toca el otro o divergen.
+- **`hipertrofia:theme:v1` se guarda en crudo con `localStorage.setItem`, NO
+  con `saveKey`.** `saveKey` serializa a JSON (`'"dark"'`, con comillas) y el
+  script inline la lee tal cual: con comillas no casaría la comparación y el
+  tema claro no se aplicaría. Es la única clave de la app que se salta
+  `loadKey`/`saveKey`, a propósito.
+- En "Automático" hay un `useEffect` escuchando `prefers-color-scheme` para
+  reaccionar a que el sistema cambie con la app ya abierta.
+- Verificado en navegador real: cambio instantáneo sin recargar, persistencia
+  tras recarga, automático siguiendo al sistema en ambos sentidos, y cero
+  destello (14 muestras desde el `commit` de la navegación, todas con el tema
+  correcto).
+
+### Resto
+
+- Paleta: grafito/blanco según el tema + un acento por área (arriba). `Btn`
+  tiene variantes `"brand"`, `"signal"` y `"diet"`, y `Chart` acepta un prop
+  `color` (por defecto el azul de entrenamiento) precisamente para esto — no
+  generalices el azul de vuelta ahí pensando que es un descuido.
 - Respetar siempre `env(safe-area-inset-top/bottom)`: en modo standalone iOS
   no hay barra de navegador y el contenido se mete bajo la hora.
 - En standalone tampoco existe el gesto de volver atrás del navegador. Hay un

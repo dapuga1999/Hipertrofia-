@@ -5,23 +5,65 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from "react"
    Monocromo grafito + un único acento (naranja señal) reservado para el
    esfuerzo: RIR 0, series al fallo y el veredicto de progresión.
    ========================================================================== */
+/* La paleta NO guarda colores: guarda referencias a las variables CSS que
+   define index.html. Así el tema se cambia poniendo `data-theme` en <html> y
+   repinta todo de golpe, sin re-render de React ni pasar el tema por props.
+   Consecuencia a tener presente: `C.x` es la cadena "var(--x)", no un hex. No
+   sirve para hacer cálculos de color ni para un <canvas>; para CSS y SVG sí. */
 const C = {
-  ink: "#0A0A0B",
-  panel: "#141416",
-  panel2: "#1C1C1E",
-  line: "#2A2A2D",
-  line2: "#3A3A3E",
-  chalk: "#FFFFFF",
-  muted: "#8E8E93",
-  dim: "#636366",
-  signal: "#0A84FF",
-  signalDim: "#0C2A4D",
-  signalSoft: "#1B4B7A",
-  ok: "#30D158",
-  muscle: "#FF453A", // solo para el resaltado de grupo muscular en las siluetas del selector
-  dietAccent: "#30D158", // acento de la pestaña Dieta (verde), en vez del azul del resto de la app
-  dietAccentDim: "#0F3D22",
+  ink: "var(--ink)",
+  panel: "var(--panel)",
+  panel2: "var(--panel2)",
+  line: "var(--line)",
+  line2: "var(--line2)",
+  chalk: "var(--chalk)",
+  muted: "var(--muted)",
+  dim: "var(--dim)",
+
+  /* `signal` es el acento de ENTRENAMIENTO (azul). Se llama así por herencia:
+     era el acento único de la app antes de que hubiera uno por área. */
+  signal: "var(--train)",
+  signalDim: "var(--trainDim)",
+  signalSoft: "var(--trainDim)",
+  signalTint: "var(--trainTint)",
+
+  brand: "var(--brand)", // identidad PRYME: acciones principales e IA
+  brandDim: "var(--brandDim)",
+  brandTint: "var(--brandTint)",
+
+  dietAccent: "var(--diet)",
+  dietAccentDim: "var(--dietDim)",
+  dietTint: "var(--dietTint)",
+
+  progAccent: "var(--prog)", // progreso
+  progTint: "var(--progTint)",
+
+  ok: "var(--diet)",
+  muscle: "var(--muscle)", // resaltado de grupo muscular en las siluetas del selector
+  onAccent: "var(--onAccent)", // texto/iconos sobre un acento relleno
+  scrim: "var(--scrim)",
+  navBg: "var(--navBg)",
+  spot: "var(--spot)",
 };
+
+/* Clave y valores del selector de apariencia. "auto" sigue al sistema. */
+const K_THEME = "hipertrofia:theme:v1";
+const THEMES = [
+  { id: "dark", label: "Oscuro" },
+  { id: "light", label: "Claro" },
+  { id: "auto", label: "Automático" },
+];
+
+/* Única fuente de verdad para aplicar el tema. El mismo cálculo que hace el
+   script inline de index.html, para que no diverjan. */
+function applyTheme(pref) {
+  const auto = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  const tema = pref === "auto" ? auto : pref;
+  document.documentElement.setAttribute("data-theme", tema);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", tema === "light" ? "#F5F5F7" : "#101114");
+  return tema;
+}
 
 const FONT =
   '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, sans-serif';
@@ -3078,8 +3120,9 @@ function Btn({ children, onClick, variant = "solid", disabled, style }) {
   };
   const variants = {
     solid: { background: C.chalk, color: C.ink },
-    signal: { background: C.signal, color: "#FFFFFF" },
-    diet: { background: C.dietAccent, color: "#FFFFFF" },
+    signal: { background: C.signal, color: C.onAccent },
+    brand: { background: C.brand, color: C.onAccent },
+    diet: { background: C.dietAccent, color: C.onAccent },
     ghost: { background: "transparent", color: C.chalk, border: `1px solid ${C.line2}` },
     quiet: { background: C.panel2, color: C.muted, border: `1px solid ${C.line}` },
   };
@@ -3174,7 +3217,7 @@ function VideoBlock({ exerciseId, videos, onSetVideo }) {
             paddingTop: "56.25%",
             borderRadius: 14,
             overflow: "hidden",
-            background: "#000",
+            background: "#000", // letterbox del vídeo: negro en ambos temas
             border: `1px solid ${C.line}`,
           }}
         >
@@ -3371,7 +3414,7 @@ function ExerciseSheet({ slot, videos, media, onSetVideo, history, onClose, init
       style={{
         position: "fixed",
         inset: 0,
-        background: "rgba(6,7,8,0.86)",
+        background: C.scrim,
         zIndex: 60,
         display: "flex",
         alignItems: "flex-end",
@@ -3776,7 +3819,7 @@ function RestTimer({ seconds, onClose }) {
       style={{
         position: "fixed",
         inset: 0,
-        background: "rgba(6,7,8,0.94)",
+        background: C.scrim,
         zIndex: 70,
         display: "flex",
         flexDirection: "column",
@@ -4318,7 +4361,7 @@ function HomeView({ log, schedule, swaps, order, customExercises, onGo, onStart 
               </div>
             )}
             {day.note && <div style={{ color: C.dim, fontSize: 12, marginBottom: 16 }}>· {day.note}</div>}
-            <Btn variant="signal" onClick={() => onStart(day.id, today)}>
+            <Btn variant="brand" onClick={() => onStart(day.id, today)}>
               {p.done > 0 ? "Continuar entrenamiento" : "Empezar entrenamiento"}
             </Btn>
           </>
@@ -4429,7 +4472,7 @@ function WeekStrip({ selected, onSelect, log, schedule, swaps, order, customExer
                 style={{
                   fontSize: 10,
                   fontWeight: 600,
-                  color: isSel ? "#fff" : day ? C.muted : C.dim,
+                  color: isSel ? C.onAccent : day ? C.muted : C.dim,
                   lineHeight: 1.3,
                 }}
               >
@@ -4439,7 +4482,7 @@ function WeekStrip({ selected, onSelect, log, schedule, swaps, order, customExer
                 style={{
                   fontSize: 16,
                   fontWeight: 700,
-                  color: isSel ? "#fff" : day ? C.chalk : C.dim,
+                  color: isSel ? C.onAccent : day ? C.chalk : C.dim,
                   fontVariantNumeric: "tabular-nums",
                   lineHeight: 1.15,
                   textDecoration: isToday && !isSel ? "underline" : "none",
@@ -4583,7 +4626,7 @@ function ExerciseRow({ slot, index, videos, media, log, dateISO, isSwapped, onOp
       >
         {p.complete ? (
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
-            <path d="M5 12.5L10 17.5L19 7" stroke="#0A0A0B" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M5 12.5L10 17.5L19 7" stroke={C.onAccent} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         ) : p.done > 0 ? (
           <span style={{ color: C.signal, fontSize: 10, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>
@@ -4824,7 +4867,7 @@ function ExerciseSwapSheet({
       style={{
         position: "fixed",
         inset: 0,
-        background: "rgba(5,5,6,0.86)",
+        background: C.scrim,
         zIndex: 60,
         display: "flex",
         alignItems: "flex-end",
@@ -5092,7 +5135,7 @@ function ExerciseSwapSheet({
             style={{
               position: "fixed",
               inset: 0,
-              background: "rgba(5,5,6,0.86)",
+              background: C.scrim,
               zIndex: 70,
               display: "flex",
               alignItems: "center",
@@ -5238,7 +5281,7 @@ function RoutineView({
               />
               <div
                 className="flex items-center justify-center"
-                style={{ position: "absolute", inset: 0, color: "#fff", fontSize: 16, fontWeight: 700 }}
+                style={{ position: "absolute", inset: 0, color: C.onAccent, fontSize: 16, fontWeight: 700 }}
               >
                 {p.pct}%
               </div>
@@ -5265,7 +5308,7 @@ function RoutineView({
               <button
                 onClick={() => setReordering((r) => !r)}
                 style={{
-                  background: reordering ? "rgba(10,132,255,0.12)" : "transparent",
+                  background: reordering ? C.signalTint : "transparent",
                   border: `1px solid ${reordering ? C.signal : C.line}`,
                   borderRadius: 999,
                   padding: "7px 13px",
@@ -5338,7 +5381,7 @@ function RoutineView({
           style={{
             position: "fixed",
             inset: 0,
-            background: "rgba(5,5,6,0.86)",
+            background: C.scrim,
             zIndex: 60,
             display: "flex",
             alignItems: "flex-end",
@@ -5566,7 +5609,7 @@ function HistoryView({ log, openSheet, swaps, order, customExercises }) {
 /* ============================================================================
    18. AJUSTES
    ========================================================================== */
-function SettingsView({ videos, media, onSetVideo, onSetMedia, onReset, customExercises, swaps, onClearSwaps }) {
+function SettingsView({ videos, media, onSetVideo, onSetMedia, onReset, customExercises, swaps, onClearSwaps, theme, onSetTheme }) {
   const [confirm, setConfirm] = useState(false);
   const [confirmSwaps, setConfirmSwaps] = useState(false);
   const swapCount = Object.keys(swaps || {}).length;
@@ -5581,8 +5624,44 @@ function SettingsView({ videos, media, onSetVideo, onSetMedia, onReset, customEx
     <div style={{ padding: "26px 18px 30px", paddingTop: "calc(26px + env(safe-area-inset-top, 0px))" }}>
       <Label>Ajustes</Label>
       <h1 style={{ fontSize: 28, fontWeight: 800, color: C.chalk, margin: "6px 0 22px", letterSpacing: "-0.03em" }}>
-        Vídeos y datos
+        Apariencia y datos
       </h1>
+
+      <Panel style={{ padding: 17, marginBottom: 18 }}>
+        <Label style={{ marginBottom: 10 }}>Apariencia</Label>
+        <div className="flex" style={{ gap: 7 }}>
+          {THEMES.map((t) => {
+            const on = theme === t.id;
+            return (
+              <button
+                key={t.id}
+                onClick={() => onSetTheme(t.id)}
+                style={{
+                  flex: "1 1 0",
+                  minWidth: 0,
+                  background: on ? C.brandTint : "transparent",
+                  border: `1px solid ${on ? C.brand : C.line}`,
+                  borderRadius: 12,
+                  padding: "11px 6px",
+                  color: on ? C.brand : C.muted,
+                  fontSize: 13,
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  fontFamily: FONT,
+                  transition: "background .15s ease, border-color .15s ease, color .15s ease",
+                }}
+              >
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+        <p style={{ color: C.muted, fontSize: 12, lineHeight: 1.5, margin: "10px 0 0" }}>
+          {theme === "auto"
+            ? "Sigue la configuración del sistema y cambia solo cuando lo haga el móvil."
+            : "Se mantiene al cerrar y volver a abrir la app."}
+        </p>
+      </Panel>
 
       <Panel style={{ padding: 17, marginBottom: 18 }}>
         <Label>Ejercicios con imagen</Label>
@@ -6147,7 +6226,7 @@ function MealSplitCard({ targets, isTrainingToday, mealCount, onSetMealCount }) 
                 fontWeight: 700,
                 cursor: "pointer",
                 background: mealCount === n ? C.dietAccent : "transparent",
-                color: mealCount === n ? "#fff" : C.dim,
+                color: mealCount === n ? C.onAccent : C.dim,
                 border: `1px solid ${mealCount === n ? C.dietAccent : C.line}`,
                 fontFamily: FONT,
               }}
@@ -6506,7 +6585,7 @@ function BarcodeScanner({ onDetect, onCancel }) {
               inset: "18% 10%",
               border: `2px solid ${C.dietAccent}`,
               borderRadius: 14,
-              boxShadow: "0 0 0 999px rgba(0,0,0,0.35)",
+              boxShadow: `0 0 0 999px ${C.spot}`,
             }}
           />
         )}
@@ -6595,7 +6674,7 @@ function FoodPickerSheet({ meal, recentFoods, onAdd, onSaveRecent, onClose }) {
       style={{
         position: "fixed",
         inset: 0,
-        background: "rgba(5,5,6,0.86)",
+        background: C.scrim,
         zIndex: 60,
         display: "flex",
         alignItems: "flex-end",
@@ -6823,14 +6902,14 @@ function FoodWeekStrip({ selected, onSelect, food }) {
                 padding: 0,
               }}
             >
-              <span style={{ fontSize: 10, fontWeight: 600, color: isSel ? "#fff" : C.muted, lineHeight: 1.3 }}>
+              <span style={{ fontSize: 10, fontWeight: 600, color: isSel ? C.onAccent : C.muted, lineHeight: 1.3 }}>
                 {WD[i]}
               </span>
               <span
                 style={{
                   fontSize: 16,
                   fontWeight: 700,
-                  color: isSel ? "#fff" : C.chalk,
+                  color: isSel ? C.onAccent : C.chalk,
                   fontVariantNumeric: "tabular-nums",
                   lineHeight: 1.15,
                   textDecoration: isToday && !isSel ? "underline" : "none",
@@ -6918,7 +6997,7 @@ function PlanRow({ entry, checked, onToggle, onEditFood }) {
       >
         {checked && (
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
-            <path d="M5 12.5L10 17.5L19 7" stroke="#fff" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M5 12.5L10 17.5L19 7" stroke={C.onAccent} strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         )}
       </button>
@@ -6968,7 +7047,7 @@ function PlanChoice({ group, planFoods, onPick }) {
               key={o.food + i}
               onClick={() => onPick(i)}
               style={{
-                background: on ? "rgba(48,209,88,0.14)" : "transparent",
+                background: on ? C.dietTint : "transparent",
                 border: `1px solid ${on ? C.dietAccent : C.line}`,
                 borderRadius: 999,
                 padding: "7px 12px",
@@ -7034,7 +7113,7 @@ function PlanFoodEditor({ foodId, planFoods, onSave, onReset, onClose }) {
       style={{
         position: "fixed",
         inset: 0,
-        background: "rgba(5,5,6,0.86)",
+        background: C.scrim,
         zIndex: 70,
         display: "flex",
         alignItems: "flex-end",
@@ -7163,7 +7242,7 @@ function MealCard({
             flexShrink: 0,
             borderRadius: "50%",
             background: C.dietAccent,
-            color: "#fff",
+            color: C.onAccent,
             border: "none",
             fontSize: 18,
             lineHeight: 1,
@@ -7527,6 +7606,16 @@ export default function App() {
   const [nutrition, setNutrition] = useState(NUTRITION_DEFAULT);
   const [food, setFood] = useState({});
   const [foods, setFoods] = useState({});
+  /* El tema se aplica al <html>, no al árbol de React: el estado solo sirve
+     para que el selector se pinte marcado y para persistirlo. El valor
+     inicial lo dejó puesto el script inline de index.html. */
+  const [theme, setTheme] = useState(() => {
+    try {
+      return localStorage.getItem(K_THEME) || "dark";
+    } catch {
+      return "dark";
+    }
+  });
   const [order, setOrder] = useState({});
   const [plan, setPlan] = useState(PLAN_DEFAULT);
   const [planFoodOverrides, setPlanFoodOverrides] = useState({});
@@ -7624,6 +7713,28 @@ export default function App() {
 
   /* Guarda el orden de un día como permutación de los índices originales.
      Pasar null lo devuelve al orden de la rutina. */
+  const cambiarTema = useCallback((pref) => {
+    setTheme(pref);
+    applyTheme(pref);
+    /* En crudo, NO con saveKey: esta clave la lee el script inline de
+       index.html antes de que cargue ningún módulo, y saveKey la guardaría
+       como JSON ('"dark"' con comillas), que no casaría con la comparación
+       de allí y dejaría el tema claro sin aplicarse. */
+    try {
+      localStorage.setItem(K_THEME, pref);
+    } catch {}
+  }, []);
+
+  /* En "automático" hay que reaccionar a que el sistema cambie de tema
+     mientras la app está abierta (al anochecer, por ejemplo). */
+  useEffect(() => {
+    if (theme !== "auto") return;
+    const mq = window.matchMedia("(prefers-color-scheme: light)");
+    const alCambiar = () => applyTheme("auto");
+    mq.addEventListener("change", alCambiar);
+    return () => mq.removeEventListener("change", alCambiar);
+  }, [theme]);
+
   const setDayOrder = useCallback((dayId, perm) => {
     setOrder((prev) => {
       const next = { ...prev };
@@ -7929,12 +8040,14 @@ export default function App() {
       </svg>
     ),
   };
+  /* Cada área tiene su acento: entrenamiento azul, nutrición verde, progreso
+     ámbar, y violeta de marca para Inicio y Perfil. */
   const nav = [
-    ["inicio", "Inicio"],
-    ["rutina", "Rutina"],
-    ["dieta", "Dieta"],
-    ["progreso", "Progreso"],
-    ["perfil", "Perfil"],
+    ["inicio", "Inicio", C.brand],
+    ["rutina", "Rutina", C.signal],
+    ["dieta", "Dieta", C.dietAccent],
+    ["progreso", "Progreso", C.progAccent],
+    ["perfil", "Perfil", C.brand],
   ];
 
   const sessionDay = session ? getEffectiveDay(session.dayId, swaps, customExercises, order) : null;
@@ -8033,6 +8146,8 @@ export default function App() {
                 customExercises={customExercises}
                 swaps={swaps}
                 onClearSwaps={clearSwaps}
+                theme={theme}
+                onSetTheme={cambiarTema}
               />
             )}
           </>
@@ -8059,7 +8174,7 @@ export default function App() {
               display: "flex",
               width: "100%",
               maxWidth: 460,
-              background: "rgba(28,28,30,0.92)",
+              background: C.navBg,
               backdropFilter: "blur(18px)",
               border: `1px solid ${C.line}`,
               borderRadius: 999,
@@ -8067,16 +8182,18 @@ export default function App() {
               pointerEvents: "auto",
             }}
           >
-            {nav.map(([k, l]) => {
+            {nav.map(([k, l, acento]) => {
               const active = view === k;
-              const col = active ? C.signal : C.muted;
+              const col = active ? acento : C.muted;
               return (
                 <button
                   key={k}
                   onClick={() => setView(k)}
                   style={{
                     flex: 1,
-                    background: active ? "rgba(10,132,255,0.12)" : "none",
+                    background: active
+                      ? `color-mix(in srgb, ${acento} 14%, transparent)`
+                      : "none",
                     border: "none",
                     borderRadius: 999,
                     padding: "7px 0 5px",
