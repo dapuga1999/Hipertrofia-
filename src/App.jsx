@@ -3325,6 +3325,145 @@ function dayIdFor(dateISO, schedule) {
   const dow = (fromISO(dateISO).getDay() + 6) % 7;
   return routineWeek()[dow];
 }
+/* ----------------------------------------------------------------------------
+   ETIQUETAS PARA EL GENERADOR
+
+   `[músculo objetivo, compuesto|aislamiento, material]` por ejercicio.
+
+   Van en una tabla aparte y NO dentro de `EXERCISES` para que se puedan leer y
+   corregir de un vistazo, sin bucear entre los textos de técnica de 98 fichas.
+
+   El músculo objetivo es FINO (gluteo, cuadriceps, isquios…) a diferencia del
+   `muscleGroup` de la rutina, que es grueso ("Pierna") porque lo que agrupa es
+   el calentamiento. Son dos cosas distintas y deben seguir siéndolo: el fino es
+   lo que permite enfocar un día de pierna a glúteo en vez de a cuádriceps.
+
+   El material se dedujo del nombre donde era explícito ("en máquina", "con
+   mancuernas") y se asignó a mano en los 27 casos en los que el nombre no lo
+   dice (curl predicador, press militar, extensión de cuádriceps…). Pendiente de
+   que el usuario revise la clasificación.
+   -------------------------------------------------------------------------- */
+const EX_TAGS = {
+  "ab-wheel-rollout": ["core", "aislamiento", "corporal"],
+  "back-extension": ["lumbar", "aislamiento", "corporal"],
+  "band-hip-abduction-standing": ["gluteo", "aislamiento", "banda"],
+  "barbell-back-squat": ["cuadriceps", "compuesto", "barra"],
+  "barbell-bench-press": ["pecho", "compuesto", "barra"],
+  "barbell-curl": ["biceps", "aislamiento", "barra"],
+  "barbell-row": ["dorsal", "compuesto", "barra"],
+  "barbell-shrug": ["espalda-alta", "aislamiento", "barra"],
+  "bayesian-curl": ["biceps", "aislamiento", "polea"],
+  "bench-dips": ["triceps", "compuesto", "corporal"],
+  "bulgarian-split-squat": ["cuadriceps", "compuesto", "mancuerna"],
+  "cable-crossover": ["pecho", "aislamiento", "polea"],
+  "cable-crunch": ["core", "aislamiento", "polea"],
+  "cable-curl": ["biceps", "aislamiento", "polea"],
+  "cable-fly": ["pecho", "aislamiento", "polea"],
+  "cable-glute-kickback": ["gluteo", "aislamiento", "polea"],
+  "cable-lateral-raise": ["hombro-lateral", "aislamiento", "polea"],
+  "cable-pullover": ["dorsal", "compuesto", "polea"],
+  "calf-raise": ["gemelo", "aislamiento", "maquina"],
+  "chest-supported-row": ["dorsal", "compuesto", "maquina"],
+  "close-grip-bench-press": ["triceps", "compuesto", "barra"],
+  "close-grip-pulldown-supinated": ["dorsal", "compuesto", "polea"],
+  "concentration-curl": ["biceps", "aislamiento", "mancuerna"],
+  "conventional-deadlift": ["dorsal", "compuesto", "barra"],
+  "converging-chest-press": ["pecho", "compuesto", "maquina"],
+  "dead-bug": ["core", "aislamiento", "corporal"],
+  "decline-bench-press": ["pecho", "compuesto", "barra"],
+  "diamond-pushup": ["triceps", "compuesto", "corporal"],
+  "dips-chest": ["pecho", "compuesto", "corporal"],
+  "drag-curl": ["biceps", "aislamiento", "barra"],
+  "dumbbell-bench-press": ["pecho", "compuesto", "mancuerna"],
+  "dumbbell-curl": ["biceps", "aislamiento", "mancuerna"],
+  "dumbbell-lunge": ["cuadriceps", "compuesto", "mancuerna"],
+  "dumbbell-pullover": ["dorsal", "compuesto", "mancuerna"],
+  "dumbbell-romanian-deadlift": ["gluteo", "compuesto", "mancuerna"],
+  "face-pull": ["hombro-posterior", "aislamiento", "polea"],
+  "farmers-walk": ["antebrazo", "compuesto", "mancuerna"],
+  "flat-dumbbell-fly": ["pecho", "aislamiento", "mancuerna"],
+  "front-raise": ["hombro-frontal", "aislamiento", "mancuerna"],
+  "glute-bridge": ["gluteo", "compuesto", "corporal"],
+  "goblet-squat": ["cuadriceps", "compuesto", "mancuerna"],
+  "good-morning": ["isquios", "aislamiento", "barra"],
+  "hack-squat": ["cuadriceps", "compuesto", "maquina"],
+  "hammer-curl": ["antebrazo", "aislamiento", "mancuerna"],
+  "hanging-leg-raise": ["antebrazo", "aislamiento", "corporal"],
+  "hip-abduction": ["gluteo", "aislamiento", "maquina"],
+  "hip-thrust": ["gluteo", "compuesto", "barra"],
+  "incline-barbell-press": ["pecho-superior", "compuesto", "barra"],
+  "incline-dumbbell-curl": ["biceps", "aislamiento", "mancuerna"],
+  "incline-dumbbell-press": ["pecho-superior", "compuesto", "mancuerna"],
+  "lat-pulldown": ["dorsal", "compuesto", "polea"],
+  "lateral-raise": ["hombro-lateral", "aislamiento", "mancuerna"],
+  "leg-extension": ["cuadriceps", "aislamiento", "maquina"],
+  "leg-press": ["cuadriceps", "compuesto", "maquina"],
+  "leg-press-calf-raise": ["gemelo", "compuesto", "maquina"],
+  "lying-leg-curl": ["isquios", "aislamiento", "maquina"],
+  "machine-chest-press": ["pecho", "compuesto", "maquina"],
+  "machine-lateral-raise": ["hombro-lateral", "aislamiento", "maquina"],
+  "machine-row": ["dorsal", "compuesto", "maquina"],
+  "machine-triceps-dip": ["triceps", "compuesto", "maquina"],
+  "nordic-curl": ["isquios", "aislamiento", "corporal"],
+  "overhead-press": ["hombro-frontal", "compuesto", "barra"],
+  "overhead-triceps-extension": ["biceps", "aislamiento", "polea"],
+  "pec-deck": ["pecho", "aislamiento", "maquina"],
+  "plank": ["core", "aislamiento", "corporal"],
+  "preacher-curl": ["biceps", "aislamiento", "barra"],
+  "pull-up": ["dorsal", "compuesto", "corporal"],
+  "pullup-neutral-pulldown": ["dorsal", "compuesto", "polea"],
+  "rear-delt-fly-dumbbell": ["hombro-posterior", "aislamiento", "mancuerna"],
+  "reverse-curl-barbell": ["antebrazo", "aislamiento", "barra"],
+  "reverse-pec-deck": ["hombro-posterior", "aislamiento", "maquina"],
+  "reverse-wrist-curl": ["antebrazo", "aislamiento", "mancuerna"],
+  "romanian-deadlift": ["gluteo", "compuesto", "barra"],
+  "russian-twist": ["core", "aislamiento", "mancuerna"],
+  "seal-row": ["dorsal", "aislamiento", "barra"],
+  "seated-cable-row": ["dorsal", "compuesto", "polea"],
+  "seated-calf-raise": ["gemelo", "aislamiento", "maquina"],
+  "seated-leg-curl": ["isquios", "aislamiento", "maquina"],
+  "side-plank": ["core", "aislamiento", "corporal"],
+  "single-arm-dumbbell-row": ["dorsal", "compuesto", "mancuerna"],
+  "single-leg-dumbbell-calf-raise": ["gemelo", "aislamiento", "mancuerna"],
+  "skull-crusher": ["biceps", "compuesto", "barra"],
+  "smith-machine-press": ["pecho", "compuesto", "maquina"],
+  "spider-curl": ["biceps", "aislamiento", "mancuerna"],
+  "standing-calf-raise-machine": ["gemelo", "aislamiento", "maquina"],
+  "step-up": ["cuadriceps", "aislamiento", "mancuerna"],
+  "stiff-leg-deadlift": ["isquios", "compuesto", "barra"],
+  "straight-arm-pulldown": ["dorsal", "compuesto", "polea"],
+  "sumo-squat": ["gluteo", "compuesto", "mancuerna"],
+  "t-bar-row": ["dorsal", "compuesto", "maquina"],
+  "triceps-kickback": ["triceps", "aislamiento", "mancuerna"],
+  "triceps-pressdown": ["biceps", "compuesto", "polea"],
+  "unilateral-cable-row": ["dorsal", "compuesto", "polea"],
+  "unilateral-lat-pulldown": ["dorsal", "compuesto", "polea"],
+  "unilateral-machine-row": ["dorsal", "compuesto", "maquina"],
+  "unilateral-triceps-extension": ["triceps", "aislamiento", "polea"],
+  "upright-row": ["espalda-alta", "compuesto", "polea"],
+  "wrist-curl": ["antebrazo", "aislamiento", "barra"],
+};
+
+const TARGETS = [
+  "pecho", "pecho-superior", "dorsal", "espalda-alta", "lumbar",
+  "hombro-lateral", "hombro-posterior", "hombro-frontal",
+  "biceps", "triceps", "antebrazo",
+  "cuadriceps", "isquios", "gluteo", "aductor", "gemelo", "core",
+];
+
+/* Qué material se da por disponible en cada sitio. Es acumulativo: un gimnasio
+   completo tiene todo lo del básico, y el básico todo lo de casa. */
+const MATERIAL = {
+  completo: ["barra", "mancuerna", "maquina", "polea", "corporal", "banda"],
+  basico: ["barra", "mancuerna", "corporal", "banda"],
+  casa: ["mancuerna", "corporal", "banda"],
+};
+
+const tagsDe = (id) => {
+  const t = EX_TAGS[id];
+  return t ? { target: t[0], kind: t[1], equip: t[2] } : null;
+};
+
 /* --- LA RUTINA DEL PERFIL ---------------------------------------------------
 
    `DAYS` dejó de ser LA rutina: es la rutina POR DEFECTO. Cada perfil puede
