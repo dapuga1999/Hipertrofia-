@@ -286,6 +286,54 @@ problema:
   remonta el input en cada pulsación y se pierde el foco tras un carácter. Se
   detectó tecleando de verdad en un navegador; con `fill()` no se habría visto.
 
+## Sustituir un alimento del plan (13/12/2026)
+
+El botón ⇄ de cada línea del plan abre alternativas **con la cantidad ya
+ajustada**: si el plan pide 180 g de pollo, la ternera sale a 195 g, los que
+dan la misma proteína. Lo pidió el usuario y es lo que hace el plan usable
+cuando no tienes un alimento en casa.
+
+- **Qué macro se iguala lo decide el `role` del alimento**, no el alimento:
+  `proteina` iguala proteína, `hidrato` iguala hidratos, `grasa` iguala grasa,
+  y `fruta`/`verdura` igualan calorías (ahí lo que importa es el hueco
+  calórico). Está en `MACRO_DE_ROL`. Todo alimento nuevo necesita su `role` o
+  no aparecerá como alternativa de nada.
+- `ALT_FOODS` son ~28 alternativas que no están en el plan (pescados, lácteos,
+  legumbres, frutos secos…). `CATALOGO_PLAN` = `PLAN_FOODS` + `ALT_FOODS`, y
+  **`mergePlanFoods` devuelve ese catálogo combinado**: una línea sustituida
+  apunta a un alimento de `ALT_FOODS` y `planEntry` tiene que poder resolverlo.
+  Si eso volviera a devolver solo `PLAN_FOODS`, las líneas sustituidas
+  desaparecerían del plan sin avisar.
+- `equivalenciasPara` devuelve la cantidad **redondeada** (múltiplos de 5 g, o
+  unidades enteras) y los macros recalculados con esa cantidad redondeada, no
+  con la teórica: si no, los números de la pantalla no cuadrarían con lo que se
+  pesa de verdad.
+- Cada alternativa lleva `logrado` y `desvio`. **Los sustitutos que van por
+  UNIDADES no pueden ajustarse fino**: 5 huevos dan 31,5 g de proteína frente a
+  los 34,5 g de 150 g de pollo, un −9%. Se ordena primero por precisión del
+  macro (en tramos del 5%) y luego por cercanía en calorías, así que esos caen
+  al final, y la fila muestra el desvío en ámbar. No los presentes como
+  equivalentes exactos.
+- `planEntry` devuelve `qty`, la cantidad en las unidades del alimento.
+  **Hace falta**: `grams` vale 0 para los que van por unidad, así que sin `qty`
+  las líneas de huevo o yogur se quedaban sin alternativas porque el objetivo
+  salía a cero.
+- Las sustituciones se guardan en `K_PLAN.subs[fecha][planKey]` y son **del día
+  concreto**, no se arrastran como las `choices`: cambiar el pollo por ternera
+  un martes no significa quererlo toda la semana. Mantienen el `planKey`, y por
+  eso `resyncLoggedPlan` arregla sola una línea que ya estuviera marcada
+  (verificado: con el día entero marcado, sustituir recalculó el consumido).
+- **DOS totales, y la diferencia es el punto**: `planTotals` lleva las
+  sustituciones aplicadas y es lo que se muestra en "Plan del día";
+  `planTotalsBase` va sin ellas y es el que hace de **objetivo**. Si el objetivo
+  subiera con la sustitución, cambiar el pollo por salmón se autoaprobaría solo
+  y el usuario no vería que le mete 228 kcal de más. Las sustituciones igualan
+  el MACRO, no las calorías: la desviación se muestra ("+228 kcal por tus
+  cambios") en vez de absorberse. No unifiques los dos totales.
+- El selector de los grupos `choose` (PlanChoice) **sigue existiendo** y es
+  distinto: son las opciones que dio el entrenador, igualadas en calorías entre
+  sí. El ⇄ es para lo que no está en el plan.
+
 ## Registro de comidas y Open Food Facts
 
 - Búsqueda de alimentos vía `searchOffFoods`/`lookupOffBarcode`, que llaman a

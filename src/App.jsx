@@ -2326,7 +2326,7 @@ const NUTRITION_DEFAULT = { profile: null, weights: [], adjustment: null, mealCo
 /* choices: elecciones del plan por fecha; lastChoices: las últimas usadas,
    que sirven de predeterminadas para un día nuevo; overrides: plantilla
    (entreno/descanso) forzada para una fecha concreta. */
-const PLAN_DEFAULT = { choices: {}, lastChoices: {}, overrides: {} };
+const PLAN_DEFAULT = { choices: {}, lastChoices: {}, overrides: {}, subs: {} };
 const K_FOOD = k("food:v1"); // registro diario de comidas, indexado por fecha
 const K_FOODS = k("foods:v1"); // alimentos recientes/propios, indexados por id
 const K_PLAN = k("plan:v1"); // elecciones del plan por fecha + plantilla forzada
@@ -2695,25 +2695,139 @@ const MEALS = ["Desayuno", "Comida", "Merienda", "Cena"];
    OJO: arroz, pasta y boniato en CRUDO.
    ========================================================================== */
 const PLAN_FOODS = {
-  pan:         { name: "Pan",                        emoji: "🍞", unit: "g",  kcal: 265, p: 9,   c: 49,  g: 3.2, source: "estandar" },
-  arroz:       { name: "Arroz (crudo)",              emoji: "🍚", unit: "g",  kcal: 350, p: 7,   c: 78,  g: 0.6, source: "estandar" },
-  pasta:       { name: "Pasta (cruda)",              emoji: "🍝", unit: "g",  kcal: 350, p: 12,  c: 71,  g: 1.5, source: "estandar" },
-  boniato:     { name: "Boniato",                    emoji: "🍠", unit: "g",  kcal: 86,  p: 1.6, c: 20,  g: 0.1, source: "estandar" },
-  pollo:       { name: "Pollo (pechuga)",            emoji: "🍗", unit: "g",  kcal: 110, p: 23,  c: 0,   g: 1.9, source: "estandar" },
-  pavo:        { name: "Pavo (pechuga)",             emoji: "🦃", unit: "g",  kcal: 104, p: 22,  c: 0,   g: 1.6, source: "estandar" },
-  ternera:     { name: "Ternera magra",              emoji: "🥩", unit: "g",  kcal: 131, p: 21,  c: 0,   g: 5,   source: "estandar" },
-  hamburguesa: { name: "Hamburguesa de ternera",     emoji: "🍔", unit: "g",  kcal: 180, p: 19,  c: 1,   g: 11,  source: "estandar" },
-  lomo:        { name: "Lomo embuchado",             emoji: "🥓", unit: "g",  kcal: 230, p: 38,  c: 1,   g: 8,   source: "estandar" },
-  fiambrePavo: { name: "Pavo (fiambre)",             emoji: "🍖", unit: "g",  kcal: 105, p: 18,  c: 1.5, g: 2.5, source: "estandar" },
-  huevo:       { name: "Huevo",                      emoji: "🥚", unit: "ud", kcal: 78,  p: 6.3, c: 0.6, g: 5.3, source: "estandar" },
-  yogurProte:  { name: "Yogur +Proteínas Hacendado", emoji: "🥛", unit: "ud", kcal: 68,  p: 10,  c: 5.4, g: 0.8, source: "estandar" },
-  quesoBatido: { name: "Queso fresco batido 0%",     emoji: "🥣", unit: "g",  kcal: 47,  p: 8,   c: 4,   g: 0.2, source: "estandar" },
-  aguacate:    { name: "Aguacate",                   emoji: "🥑", unit: "g",  kcal: 160, p: 2,   c: 2,   g: 15,  source: "estandar" },
-  aceite:      { name: "Aceite de oliva",            emoji: "🫒", unit: "g",  kcal: 884, p: 0,   c: 0,   g: 100, source: "estandar" },
-  cacahuete:   { name: "Crema de cacahuete",         emoji: "🥜", unit: "g",  kcal: 588, p: 25,  c: 20,  g: 50,  source: "estandar" },
-  fruta:       { name: "Fruta",                      emoji: "🍎", unit: "ud", kcal: 80,  p: 1,   c: 20,  g: 0.3, source: "estimado" },
-  verduras:    { name: "Verduras",                   emoji: "🥦", unit: "g",  kcal: 30,  p: 2,   c: 5,   g: 0.3, source: "estimado" },
+  pan:         { name: "Pan",                        emoji: "🍞", unit: "g",  kcal: 265, p: 9,   c: 49,  g: 3.2, source: "estandar", role: "hidrato" },
+  arroz:       { name: "Arroz (crudo)",              emoji: "🍚", unit: "g",  kcal: 350, p: 7,   c: 78,  g: 0.6, source: "estandar", role: "hidrato" },
+  pasta:       { name: "Pasta (cruda)",              emoji: "🍝", unit: "g",  kcal: 350, p: 12,  c: 71,  g: 1.5, source: "estandar", role: "hidrato" },
+  boniato:     { name: "Boniato",                    emoji: "🍠", unit: "g",  kcal: 86,  p: 1.6, c: 20,  g: 0.1, source: "estandar", role: "hidrato" },
+  pollo:       { name: "Pollo (pechuga)",            emoji: "🍗", unit: "g",  kcal: 110, p: 23,  c: 0,   g: 1.9, source: "estandar", role: "proteina" },
+  pavo:        { name: "Pavo (pechuga)",             emoji: "🦃", unit: "g",  kcal: 104, p: 22,  c: 0,   g: 1.6, source: "estandar", role: "proteina" },
+  ternera:     { name: "Ternera magra",              emoji: "🥩", unit: "g",  kcal: 131, p: 21,  c: 0,   g: 5,   source: "estandar", role: "proteina" },
+  hamburguesa: { name: "Hamburguesa de ternera",     emoji: "🍔", unit: "g",  kcal: 180, p: 19,  c: 1,   g: 11,  source: "estandar", role: "proteina" },
+  lomo:        { name: "Lomo embuchado",             emoji: "🥓", unit: "g",  kcal: 230, p: 38,  c: 1,   g: 8,   source: "estandar", role: "proteina" },
+  fiambrePavo: { name: "Pavo (fiambre)",             emoji: "🍖", unit: "g",  kcal: 105, p: 18,  c: 1.5, g: 2.5, source: "estandar", role: "proteina" },
+  huevo:       { name: "Huevo",                      emoji: "🥚", unit: "ud", kcal: 78,  p: 6.3, c: 0.6, g: 5.3, source: "estandar", role: "proteina" },
+  yogurProte:  { name: "Yogur +Proteínas Hacendado", emoji: "🥛", unit: "ud", kcal: 68,  p: 10,  c: 5.4, g: 0.8, source: "estandar", role: "proteina" },
+  quesoBatido: { name: "Queso fresco batido 0%",     emoji: "🥣", unit: "g",  kcal: 47,  p: 8,   c: 4,   g: 0.2, source: "estandar", role: "proteina" },
+  aguacate:    { name: "Aguacate",                   emoji: "🥑", unit: "g",  kcal: 160, p: 2,   c: 2,   g: 15,  source: "estandar", role: "grasa" },
+  aceite:      { name: "Aceite de oliva",            emoji: "🫒", unit: "g",  kcal: 884, p: 0,   c: 0,   g: 100, source: "estandar", role: "grasa" },
+  cacahuete:   { name: "Crema de cacahuete",         emoji: "🥜", unit: "g",  kcal: 588, p: 25,  c: 20,  g: 50,  source: "estandar", role: "grasa" },
+  fruta:       { name: "Fruta",                      emoji: "🍎", unit: "ud", kcal: 80,  p: 1,   c: 20,  g: 0.3, source: "estimado", role: "fruta" },
+  verduras:    { name: "Verduras",                   emoji: "🥦", unit: "g",  kcal: 30,  p: 2,   c: 5,   g: 0.3, source: "estimado", role: "verdura" },
 };
+
+/* ----------------------------------------------------------------------------
+   ALTERNATIVAS EQUIVALENTES
+
+   Para cambiar un alimento del plan por otro **ajustando la cantidad** para que
+   cuadre el macro que ese alimento aporta: si el plan pide 150 g de pollo, la
+   ternera sale con los gramos que dan la misma proteína, no con 150 g.
+
+   Qué macro se iguala lo decide el `role`, no el alimento: proteína iguala
+   proteína, hidrato iguala hidratos, grasa iguala grasa, y fruta y verdura
+   igualan calorías (ahí lo que importa es el hueco calórico, no un macro).
+
+   Los valores son de tabla genérica (`source: "estandar"`), NO de etiqueta.
+   Entre marcas hay diferencias reales, sobre todo en lácteos y fiambres, así
+   que están marcados como tales y `PlanFoodEditor` permite corregirlos.
+   -------------------------------------------------------------------------- */
+const ALT_FOODS = {
+  // --- Proteína ---
+  polloMuslo:   { name: "Pollo (muslo sin piel)",     emoji: "🍗", unit: "g",  kcal: 163, p: 20,   c: 0,   g: 9,    source: "estandar", role: "proteina" },
+  cerdoLomo:    { name: "Lomo de cerdo",              emoji: "🥩", unit: "g",  kcal: 143, p: 21,   c: 0,   g: 6,    source: "estandar", role: "proteina" },
+  conejo:       { name: "Conejo",                     emoji: "🍖", unit: "g",  kcal: 136, p: 21,   c: 0,   g: 5.5,  source: "estandar", role: "proteina" },
+  merluza:      { name: "Merluza",                    emoji: "🐟", unit: "g",  kcal: 71,  p: 17,   c: 0,   g: 0.3,  source: "estandar", role: "proteina" },
+  bacalao:      { name: "Bacalao fresco",             emoji: "🐟", unit: "g",  kcal: 82,  p: 18,   c: 0,   g: 0.7,  source: "estandar", role: "proteina" },
+  salmon:       { name: "Salmón",                     emoji: "🐠", unit: "g",  kcal: 208, p: 20,   c: 0,   g: 13,   source: "estandar", role: "proteina" },
+  atunNatural:  { name: "Atún al natural (lata)",     emoji: "🥫", unit: "g",  kcal: 108, p: 24,   c: 0,   g: 1,    source: "estandar", role: "proteina" },
+  gambas:       { name: "Gambas / langostinos",       emoji: "🍤", unit: "g",  kcal: 85,  p: 18,   c: 0.2, g: 1,    source: "estandar", role: "proteina" },
+  claras:       { name: "Claras de huevo",            emoji: "🥚", unit: "g",  kcal: 48,  p: 11,   c: 0.7, g: 0.2,  source: "estandar", role: "proteina" },
+  skyr:         { name: "Skyr / yogur 0% alto en pro",emoji: "🥛", unit: "g",  kcal: 60,  p: 11,   c: 4,   g: 0.2,  source: "estandar", role: "proteina" },
+  requeson:     { name: "Requesón",                   emoji: "🧀", unit: "g",  kcal: 97,  p: 11,   c: 3.4, g: 4.3,  source: "estandar", role: "proteina" },
+  jamonCocido:  { name: "Jamón cocido",               emoji: "🍖", unit: "g",  kcal: 108, p: 18,   c: 1.5, g: 3.5,  source: "estandar", role: "proteina" },
+  jamonSerrano: { name: "Jamón serrano",              emoji: "🥓", unit: "g",  kcal: 240, p: 31,   c: 0.3, g: 13,   source: "estandar", role: "proteina" },
+  tofu:         { name: "Tofu firme",                 emoji: "🧈", unit: "g",  kcal: 144, p: 15,   c: 2.8, g: 8.7,  source: "estandar", role: "proteina" },
+  seitan:       { name: "Seitán",                     emoji: "🌾", unit: "g",  kcal: 141, p: 24,   c: 4,   g: 1.9,  source: "estandar", role: "proteina" },
+  lentejasCoc:  { name: "Lentejas cocidas",           emoji: "🫘", unit: "g",  kcal: 116, p: 9,    c: 20,  g: 0.4,  source: "estandar", role: "proteina" },
+  garbanzosCoc: { name: "Garbanzos cocidos",          emoji: "🫘", unit: "g",  kcal: 164, p: 8.9,  c: 27,  g: 2.6,  source: "estandar", role: "proteina" },
+  proteinaPolvo:{ name: "Proteína en polvo",          emoji: "🥤", unit: "g",  kcal: 380, p: 80,   c: 6,   g: 5,    source: "estandar", role: "proteina" },
+  // --- Hidratos ---
+  patata:       { name: "Patata",                     emoji: "🥔", unit: "g",  kcal: 77,  p: 2,    c: 17,  g: 0.1,  source: "estandar", role: "hidrato" },
+  avena:        { name: "Avena",                      emoji: "🥣", unit: "g",  kcal: 389, p: 13,   c: 66,  g: 7,    source: "estandar", role: "hidrato" },
+  quinoa:       { name: "Quinoa (cruda)",             emoji: "🌾", unit: "g",  kcal: 368, p: 14,   c: 64,  g: 6,    source: "estandar", role: "hidrato" },
+  cuscus:       { name: "Cuscús (crudo)",             emoji: "🌾", unit: "g",  kcal: 376, p: 13,   c: 77,  g: 0.6,  source: "estandar", role: "hidrato" },
+  panIntegral:  { name: "Pan integral",               emoji: "🍞", unit: "g",  kcal: 247, p: 10,   c: 41,  g: 3.4,  source: "estandar", role: "hidrato" },
+  tortitasArroz:{ name: "Tortitas de arroz",          emoji: "🍘", unit: "g",  kcal: 387, p: 8,    c: 81,  g: 3,    source: "estandar", role: "hidrato" },
+  // --- Grasas ---
+  almendras:    { name: "Almendras",                  emoji: "🌰", unit: "g",  kcal: 579, p: 21,   c: 22,  g: 50,   source: "estandar", role: "grasa" },
+  nueces:       { name: "Nueces",                     emoji: "🌰", unit: "g",  kcal: 654, p: 15,   c: 14,  g: 65,   source: "estandar", role: "grasa" },
+  aceitunas:    { name: "Aceitunas",                  emoji: "🫒", unit: "g",  kcal: 145, p: 1,    c: 3.8, g: 15,   source: "estandar", role: "grasa" },
+};
+
+/* Qué macro se iguala en cada rol. */
+const MACRO_DE_ROL = { proteina: "p", hidrato: "c", grasa: "g", fruta: "kcal", verdura: "kcal" };
+
+/* Alternativas a un alimento del plan, con la cantidad ya ajustada.
+
+   Devuelve la cantidad REDONDEADA y los macros recalculados con esa cantidad
+   redondeada, no con la teórica: si no, los números de la pantalla no
+   cuadrarían con lo que la persona pesa de verdad en la báscula. */
+function equivalenciasPara(foodId, qty, planFoods) {
+  const base = planFoods[foodId];
+  if (!base) return [];
+  const macro = MACRO_DE_ROL[base.role] || "kcal";
+  const factorBase = base.unit === "ud" ? qty : qty / 100;
+  const objetivo = (macro === "kcal" ? base.kcal : base[macro]) * factorBase;
+  if (!objetivo) return [];
+
+  const catalogo = { ...planFoods, ...ALT_FOODS };
+  return Object.entries(catalogo)
+    .filter(([id, f]) => id !== foodId && f.role === base.role)
+    .map(([id, f]) => {
+      const por = macro === "kcal" ? f.kcal : f[macro];
+      if (!por) return null;
+      let cantidad;
+      if (f.unit === "ud") {
+        cantidad = Math.max(1, Math.round(objetivo / por));
+      } else {
+        // A múltiplos de 5 g: es lo que se puede pesar sin volverse loco.
+        cantidad = Math.max(5, Math.round((objetivo / por) * 100 / 5) * 5);
+      }
+      const factor = f.unit === "ud" ? cantidad : cantidad / 100;
+      const kcal = Math.round(f.kcal * factor);
+      const logrado = macro === "kcal" ? kcal : Math.round(f[macro] * factor * 10) / 10;
+      return {
+        id,
+        name: f.name,
+        emoji: f.emoji,
+        source: f.source,
+        unit: f.unit,
+        qty: cantidad,
+        qtyLabel: f.unit === "ud" ? `${cantidad} ud` : `${cantidad} g`,
+        kcal,
+        protein: Math.round(f.p * factor * 10) / 10,
+        carbs: Math.round(f.c * factor * 10) / 10,
+        fat: Math.round(f.g * factor * 10) / 10,
+        deltaKcal: kcal - Math.round(base.kcal * factorBase),
+        /* El macro que de verdad aporta la cantidad redondeada, y cuánto se
+           desvía del objetivo. Un sustituto que va por UNIDADES (huevos,
+           yogures) no puede ajustarse fino: 5 huevos dan 31,5 g de proteína
+           frente a los 34,5 g de 150 g de pollo. Hay que decirlo, no
+           presentarlo como equivalente exacto. */
+        macro,
+        logrado,
+        desvio: (logrado - objetivo) / objetivo,
+      };
+    })
+    .filter(Boolean)
+    /* Primero las que clavan el macro (es lo que se está igualando) y, a
+       igualdad de precisión, las más cercanas en calorías. El desvío se
+       agrupa en tramos del 5% para que no ordene por ruido de redondeo. */
+    .sort((a, b) => {
+      const ta = Math.floor(Math.abs(a.desvio) / 0.05);
+      const tb = Math.floor(Math.abs(b.desvio) / 0.05);
+      return ta !== tb ? ta - tb : Math.abs(a.deltaKcal) - Math.abs(b.deltaKcal);
+    });
+}
 
 /* `items` se comen todos; `choose` = se elige UNA opción del grupo. Las
    opciones de un mismo grupo están igualadas en calorías entre sí: si tocas
@@ -2847,9 +2961,15 @@ function planTemplateIdFor(dateISO, schedule, planOverrides) {
 }
 
 /* Fusiona el plan base con las correcciones de etiqueta del usuario. */
+/* El catálogo del plan son los alimentos del plan MÁS las alternativas: una
+   línea sustituida apunta a un alimento de `ALT_FOODS`, y `planEntry` tiene que
+   poder resolverlo. Si esto volviera a devolver solo `PLAN_FOODS`, las líneas
+   sustituidas desaparecerían del plan sin avisar. */
+const CATALOGO_PLAN = { ...PLAN_FOODS, ...ALT_FOODS };
+
 function mergePlanFoods(overrides) {
-  if (!overrides || !Object.keys(overrides).length) return PLAN_FOODS;
-  const out = { ...PLAN_FOODS };
+  if (!overrides || !Object.keys(overrides).length) return CATALOGO_PLAN;
+  const out = { ...CATALOGO_PLAN };
   for (const [id, ov] of Object.entries(overrides)) {
     if (out[id]) out[id] = { ...out[id], ...ov };
   }
@@ -2871,6 +2991,11 @@ function planEntry(planKey, item, planFoods) {
     name: f.name,
     emoji: f.emoji,
     source: f.source,
+    /* La cantidad en las unidades del propio alimento (gramos o unidades).
+       `grams` vale 0 para los que van por unidad, así que no sirve para
+       recalcular equivalencias: sin esto, las líneas de huevo o yogur se
+       quedaban sin alternativas porque el objetivo salía a cero. */
+    qty: item.qty,
     grams: isUnit ? 0 : Math.round(item.qty),
     qtyLabel: isUnit ? `${item.qty} ud` : `${Math.round(item.qty)} g`,
     kcal: Math.round(f.kcal * factor),
@@ -2883,31 +3008,39 @@ function planEntry(planKey, item, planFoods) {
 /* Las líneas que el plan propone para una comida, ya resueltas las elecciones.
    Devuelve también los grupos `choose` para pintar el selector.
    `choices` es { "<Comida>:<Grupo>": índiceDeOpción }. */
-function planMealPlan(templateId, mealName, choices, planFoods) {
+function planMealPlan(templateId, mealName, choices, planFoods, subs) {
   const tpl = DIET_TEMPLATES[templateId];
   const block = tpl && tpl.meals.find((m) => m.meal === mealName);
   if (!block) return { entries: [], groups: [] };
   const entries = [];
   const groups = [];
+  /* Una sustitución reemplaza el alimento Y la cantidad de una línea, pero
+     mantiene su `planKey`. Eso es lo que hace que `resyncLoggedPlan` la
+     arregle sola si la línea ya estaba marcada. */
+  const conSub = (key, item) => {
+    const sub = subs && subs[key];
+    return sub && sub.food ? { food: sub.food, qty: sub.qty } : item;
+  };
   (block.choose || []).forEach((grp) => {
     const key = `${mealName}:${grp.group}`;
     const idx = Math.min(Math.max(choices?.[key] ?? 0, 0), grp.options.length - 1);
-    groups.push({ ...grp, key, index: idx });
-    const e = planEntry(key, grp.options[idx], planFoods);
-    if (e) entries.push(e);
+    groups.push({ ...grp, key, index: idx, sustituido: !!(subs && subs[key]) });
+    const e = planEntry(key, conSub(key, grp.options[idx]), planFoods);
+    if (e) entries.push({ ...e, sustituido: !!(subs && subs[key]), original: grp.options[idx].food });
   });
   (block.items || []).forEach((item, i) => {
-    const e = planEntry(`${mealName}:item:${i}:${item.food}`, item, planFoods);
-    if (e) entries.push(e);
+    const key = `${mealName}:item:${i}:${item.food}`;
+    const e = planEntry(key, conSub(key, item), planFoods);
+    if (e) entries.push({ ...e, sustituido: !!(subs && subs[key]), original: item.food });
   });
   return { entries, groups };
 }
 
 /* Total del día completo según el plan, con las elecciones actuales. */
-function planDayTotals(templateId, choices, planFoods) {
+function planDayTotals(templateId, choices, planFoods, subs) {
   const tpl = DIET_TEMPLATES[templateId];
   if (!tpl) return { kcal: 0, protein: 0, carbs: 0, fat: 0 };
-  const all = tpl.meals.flatMap((m) => planMealPlan(templateId, m.meal, choices, planFoods).entries);
+  const all = tpl.meals.flatMap((m) => planMealPlan(templateId, m.meal, choices, planFoods, subs).entries);
   return all.reduce(
     (a, e) => ({
       kcal: a.kcal + e.kcal,
@@ -7638,7 +7771,83 @@ function DailyFoodSummary({ consumed, target }) {
 
 /* Una línea del plan: casilla + alimento + cantidad. Marcarla la registra en
    el diario; desmarcarla la quita. Las ya comidas se ven atenuadas. */
-function PlanRow({ entry, checked, onToggle, onEditFood }) {
+/* Alternativas a una línea del plan, con la cantidad ya ajustada para cuadrar
+   el macro que aporta. Muestra el macro que de verdad se consigue y el desvío
+   cuando el redondeo no permite clavarlo (típico de lo que va por unidades). */
+function SwapFoodSheet({ entry, planFoods, onPick, onRestore, onClose }) {
+  const base = planFoods[entry.foodId];
+  const alts = useMemo(
+    () => (base ? equivalenciasPara(entry.foodId, entry.qty, planFoods) : []),
+    [entry.foodId, entry.qty, planFoods]
+  );
+  const ETIQ = { p: "proteína", c: "hidratos", g: "grasa", kcal: "kcal" };
+
+  return (
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: C.scrim, zIndex: 80, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{ width: "100%", maxWidth: 520, maxHeight: "86vh", overflowY: "auto", background: C.ink, borderRadius: "22px 22px 0 0", borderTop: `1px solid ${C.line2}`, padding: 18, paddingBottom: "calc(18px + env(safe-area-inset-bottom, 0px))" }}
+      >
+        <div style={{ color: C.chalk, fontSize: 19, fontWeight: 800, marginBottom: 4 }}>
+          Cambiar {entry.name.toLowerCase()}
+        </div>
+        <p style={{ color: C.muted, fontSize: 13, lineHeight: 1.5, margin: "0 0 4px" }}>
+          {entry.qtyLabel} · {entry.kcal} kcal · {entry.protein} g de proteína
+        </p>
+        <p style={{ color: C.dim, fontSize: 12, lineHeight: 1.5, margin: "0 0 16px" }}>
+          Las cantidades ya están ajustadas para darte{" "}
+          {alts.length ? `la misma ${ETIQ[alts[0].macro] || "aportación"}` : "lo mismo"}. Solo para hoy.
+        </p>
+
+        {entry.sustituido && (
+          <div style={{ marginBottom: 14 }}>
+            <Btn variant="quiet" onClick={onRestore}>Volver al alimento del plan</Btn>
+          </div>
+        )}
+
+        {!alts.length ? (
+          <p style={{ color: C.muted, fontSize: 14 }}>No hay alternativas para este alimento.</p>
+        ) : (
+          alts.map((a) => {
+            const lejos = Math.abs(a.desvio) > 0.06;
+            return (
+              <button
+                key={a.id}
+                onClick={() => onPick({ food: a.id, qty: a.qty })}
+                className="flex items-center"
+                style={{ width: "100%", gap: 11, padding: "12px 2px", borderTop: `1px solid ${C.line}`, background: "none", border: "none", borderTopStyle: "solid", cursor: "pointer", textAlign: "left", fontFamily: FONT }}
+              >
+                <span style={{ fontSize: 19, flexShrink: 0 }}>{a.emoji}</span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ color: C.chalk, fontSize: 14, fontWeight: 600 }}>{a.name}</div>
+                  <div style={{ color: C.dim, fontSize: 11.5, marginTop: 2, fontVariantNumeric: "tabular-nums" }}>
+                    {a.kcal} kcal
+                    {a.deltaKcal !== 0 && (
+                      <span style={{ color: Math.abs(a.deltaKcal) > 60 ? C.progAccent : C.dim }}>
+                        {" "}({a.deltaKcal > 0 ? "+" : ""}{a.deltaKcal})
+                      </span>
+                    )}
+                    {" · "}{a.logrado} {a.macro === "kcal" ? "kcal" : `g de ${ETIQ[a.macro]}`}
+                    {lejos && (
+                      <span style={{ color: C.progAccent }}>
+                        {" "}· {a.desvio > 0 ? "+" : ""}{Math.round(a.desvio * 100)}%
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div style={{ color: C.dietAccent, fontSize: 16, fontWeight: 800, flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>
+                  {a.qtyLabel}
+                </div>
+              </button>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}
+
+function PlanRow({ entry, checked, onToggle, onEditFood, onSwapFood }) {
   return (
     <div
       className="flex items-center"
@@ -7687,6 +7896,15 @@ function PlanRow({ entry, checked, onToggle, onEditFood }) {
           {entry.source !== "etiqueta" && <span style={{ opacity: 0.8 }}> · sin etiqueta</span>}
         </div>
       </div>
+      {onSwapFood && (
+        <button
+          onClick={onSwapFood}
+          aria-label={`Cambiar ${entry.name} por una alternativa equivalente`}
+          style={{ background: "none", border: `1px solid ${entry.sustituido ? C.dietAccent : C.line2}`, borderRadius: 9, color: entry.sustituido ? C.dietAccent : C.muted, cursor: "pointer", padding: "5px 8px", fontSize: 11, fontWeight: 600, flexShrink: 0, fontFamily: FONT }}
+        >
+          ⇄
+        </button>
+      )}
       <button
         onClick={onEditFood}
         aria-label={`Editar valores de ${entry.name}`}
@@ -7872,7 +8090,9 @@ function MealCard({
   onTogglePlan,
   onPickChoice,
   onEditPlanFood,
+  onSwapFood,
 }) {
+  const [swapping, setSwapping] = useState(null);
   const extras = items.filter((it) => !it.planKey);
   const checkedKeys = new Set(items.filter((it) => it.planKey).map((it) => it.planKey));
   const planTotal = planEntries.reduce((a, e) => a + e.kcal, 0);
@@ -7931,6 +8151,7 @@ function MealCard({
           checked={checkedKeys.has(e.planKey)}
           onToggle={() => onTogglePlan(meal, e, checkedKeys.has(e.planKey))}
           onEditFood={() => onEditPlanFood(e.foodId)}
+          onSwapFood={onSwapFood ? () => setSwapping(e) : null}
         />
       ))}
       {extras.length > 0 && planEntries.length > 0 && (
@@ -7971,6 +8192,22 @@ function MealCard({
           </button>
         </div>
       ))}
+
+      {swapping && (
+        <SwapFoodSheet
+          entry={swapping}
+          planFoods={planFoods}
+          onPick={(sub) => {
+            onSwapFood(swapping.planKey, sub);
+            setSwapping(null);
+          }}
+          onRestore={() => {
+            onSwapFood(swapping.planKey, null);
+            setSwapping(null);
+          }}
+          onClose={() => setSwapping(null)}
+        />
+      )}
     </Panel>
   );
 }
@@ -7986,6 +8223,7 @@ function FoodDiary({
   onDeleteFoodItem,
   onSaveRecentFood,
   onPickChoice,
+  onSetPlanSub,
   onSetTemplate,
   onEditPlanFood,
 }) {
@@ -8003,28 +8241,47 @@ function FoodDiary({
   const templateId = planTemplateIdFor(selected, schedule, plan.overrides);
   const template = DIET_TEMPLATES[templateId];
   const choices = plan.choices?.[selected] || plan.lastChoices || {};
+  /* Las sustituciones son SIEMPRE del día concreto: no se arrastran como las
+     elecciones, porque cambiar el pollo por ternera un martes no significa
+     quererlo el resto de la semana. */
+  const subs = plan.subs?.[selected] || {};
+  /* DOS totales, y la diferencia importa:
+
+     - `planTotals` es lo que el plan pide HOY, con las sustituciones aplicadas.
+       Es lo que se va a comer, así que es lo que se muestra en "Plan del día".
+     - `planTotalsBase` es el plan SIN sustituir nada, y es el que hace de
+       objetivo. Si el objetivo subiera con la sustitución, cambiar el pollo por
+       salmón se autoaprobaría solo: el contador volvería a cuadrar y el usuario
+       no vería que ese cambio le mete 150 kcal de más. Las sustituciones
+       igualan el MACRO, no las calorías, así que la desviación hay que
+       mostrarla, no absorberla. */
   const planTotals = useMemo(
-    () => planDayTotals(templateId, choices, planFoods),
+    () => planDayTotals(templateId, choices, planFoods, subs),
+    [templateId, choices, planFoods, subs]
+  );
+  const planTotalsBase = useMemo(
+    () => planDayTotals(templateId, choices, planFoods, null),
     [templateId, choices, planFoods]
   );
+  const desvioSubs = planTotals.kcal - planTotalsBase.kcal;
 
   /* Sin perfil en la calculadora, el objetivo del día es el del propio plan:
      el usuario ya tiene uno escrito y no debería rellenar nada para verlo. */
   const effectiveTarget =
     dayTarget || {
-      calories: planTotals.kcal,
-      protein: Math.round(planTotals.protein),
-      carbs: Math.round(planTotals.carbs),
-      fat: Math.round(planTotals.fat),
+      calories: planTotalsBase.kcal,
+      protein: Math.round(planTotalsBase.protein),
+      carbs: Math.round(planTotalsBase.carbs),
+      fat: Math.round(planTotalsBase.fat),
     };
 
   /* Si se cambia una elección o la plantilla DESPUÉS de haber marcado algo,
      lo registrado se quedaría con los valores viejos bajo una fila marcada
      con los nuevos (las opciones de un grupo comparten `planKey`). Esto
      resincroniza el diario con el plan que queda vigente. */
-  const resyncLoggedPlan = (nextChoices, nextTemplateId) => {
+  const resyncLoggedPlan = (nextChoices, nextTemplateId, nextSubs = subs) => {
     MEALS.forEach((meal) => {
-      const { entries } = planMealPlan(nextTemplateId, meal, nextChoices, planFoods);
+      const { entries } = planMealPlan(nextTemplateId, meal, nextChoices, planFoods, nextSubs);
       (dayLog[meal] || [])
         .filter((it) => it.planKey)
         .forEach((it) => {
@@ -8042,6 +8299,17 @@ function FoodDiary({
   const pickChoice = (key, index) => {
     onPickChoice(selected, key, index);
     resyncLoggedPlan({ ...choices, [key]: index }, templateId);
+  };
+
+  /* Sustituir una línea. Hay que resincronizar por lo mismo que `pickChoice`:
+     si ya estaba marcada, el diario conserva los valores del alimento viejo
+     bajo una fila que ya muestra el nuevo. */
+  const aplicarSub = (planKey, sub) => {
+    onSetPlanSub(selected, planKey, sub);
+    const next = { ...subs };
+    if (sub) next[planKey] = sub;
+    else delete next[planKey];
+    resyncLoggedPlan(choices, templateId, next);
   };
 
   const switchTemplate = () => {
@@ -8073,6 +8341,11 @@ function FoodDiary({
               {planTotals.kcal} kcal · {Math.round(planTotals.protein)}P {Math.round(planTotals.carbs)}C{" "}
               {Math.round(planTotals.fat)}G
             </div>
+            {Math.abs(desvioSubs) >= 15 && (
+              <div style={{ color: C.progAccent, fontSize: 11.5, marginTop: 3, fontVariantNumeric: "tabular-nums" }}>
+                {desvioSubs > 0 ? "+" : ""}{desvioSubs} kcal por tus cambios
+              </div>
+            )}
           </div>
           <button
             onClick={switchTemplate}
@@ -8096,7 +8369,7 @@ function FoodDiary({
 
       <DailyFoodSummary consumed={consumed} target={effectiveTarget} />
       {MEALS.map((meal) => {
-        const { entries, groups } = planMealPlan(templateId, meal, choices, planFoods);
+        const { entries, groups } = planMealPlan(templateId, meal, choices, planFoods, subs);
         return (
           <MealCard
             key={meal}
@@ -8107,6 +8380,8 @@ function FoodDiary({
             planFoods={planFoods}
             onTogglePlan={togglePlanItem}
             onPickChoice={pickChoice}
+            onSwapFood={aplicarSub}
+            subs={subs}
             onEditPlanFood={setEditingFood}
             onAdd={() => setAddingMeal(meal)}
             onDeleteItem={(itemId) => onDeleteFoodItem(selected, meal, itemId)}
@@ -8154,6 +8429,7 @@ function DietaView({
   plan,
   planFoodOverrides,
   onPickChoice,
+  onSetPlanSub,
   onSetTemplate,
   onEditPlanFood,
 }) {
@@ -8230,6 +8506,7 @@ function DietaView({
         plan={plan}
         planFoodOverrides={planFoodOverrides}
         onPickChoice={onPickChoice}
+        onSetPlanSub={onSetPlanSub}
         onSetTemplate={onSetTemplate}
         onEditPlanFood={onEditPlanFood}
       />
@@ -8671,6 +8948,20 @@ export default function App() {
     });
   }, []);
 
+  /* Sustituir un alimento del plan por otro equivalente, en una fecha. Se
+     guarda por fecha porque lo normal es puntual ("hoy no tengo pollo"), igual
+     que las elecciones de los grupos. Pasar null deshace la sustitución. */
+  const setPlanSub = useCallback((dateISO, planKey, sub) => {
+    setPlan((prev) => {
+      const delDia = { ...((prev.subs || {})[dateISO] || {}) };
+      if (sub) delDia[planKey] = sub;
+      else delete delDia[planKey];
+      const next = { ...prev, subs: { ...(prev.subs || {}), [dateISO]: delDia } };
+      saveKey(K_PLAN, next);
+      return next;
+    });
+  }, []);
+
   /* Forzar plantilla (entreno/descanso) para una fecha concreta. */
   const setPlanTemplate = useCallback((dateISO, templateId) => {
     setPlan((prev) => {
@@ -8920,6 +9211,7 @@ export default function App() {
                 plan={plan}
                 planFoodOverrides={planFoodOverrides}
                 onPickChoice={pickPlanChoice}
+                onSetPlanSub={setPlanSub}
                 onSetTemplate={setPlanTemplate}
                 onEditPlanFood={editPlanFood}
               />
