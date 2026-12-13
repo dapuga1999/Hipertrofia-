@@ -88,11 +88,15 @@ sus ajustes. Dos decisiones sostienen todo lo demás, y ninguna es casual:
 - Verificado en navegador: los datos del base quedan intactos byte a byte
   después de que otro perfil entrene, el perfil nuevo arranca a cero, borrar
   uno no toca al otro.
-- **Pendiente (fase 2):** la rutina (`DAYS`) y el plan de comidas
-  (`DIET_TEMPLATES`/`PLAN_FOODS`) siguen siendo constantes del código, así que
-  un perfil nuevo ve la rutina y la dieta del usuario. Falta un editor de
-  rutina de verdad (añadir/quitar ejercicios y días, series, rangos, RIR,
-  descansos) y un plan por perfil. El usuario lo pidió el 13/12/2026.
+- **Pendiente:** el plan de comidas (`DIET_TEMPLATES`/`PLAN_FOODS`) sigue
+  siendo constante, así que un perfil nuevo ve la dieta del usuario. La rutina
+  ya es editable (ver abajo). También falta el **generador por objetivo**, que
+  el usuario pidió el 13/12/2026: un cuestionario (objetivo, días, énfasis,
+  material, nivel) y un motor de REGLAS —no IA— que compone la rutina con el
+  énfasis real (glúteo vs cuádriceps). Decidido con reglas para que funcione
+  sin conexión, dé siempre lo mismo y no pueda inventar ejercicios fuera del
+  catálogo. Falta etiquetar los 98 ejercicios con músculo objetivo y patrón,
+  derivándolo del campo `primary` que ya traen.
 
 ## Pérdida de datos: lo que pasó el 12/12/2026 y cómo se evita
 
@@ -357,11 +361,59 @@ problema:
   código de barras vs. texto (`looksLikeBarcode`) hace el resto. No hay
   ruta de resultados duplicada para el escáner.
 
-## Reglas de la rutina
+## La rutina es un dato del perfil, no una constante (13/12/2026)
+
+`DAYS` dejó de ser LA rutina: es la rutina **por defecto**. Cada perfil puede
+tener la suya en `K_ROUTINE` (`{days, week}`), y mientras no la tenga se usa
+`DAYS`. Esto entró para que otra persona pueda usar la app con su propia
+rutina.
+
+- `routineDays()` / `routineWeek()` / `tieneRutinaPropia()` son los accesores.
+  **No vuelvas a leer `DAYS` directamente** salvo para construir la rutina por
+  defecto: solo quedan tres usos legítimos y están ahí a propósito.
+- **El reparto semanal va DENTRO de la rutina.** Si no, una rutina de 3 días
+  seguiría repartiéndose con `DEFAULT_WEEK`, que asigna d1..d5 de lunes a
+  sábado: el calendario pediría días que no existen y la pestaña Dieta
+  calcularía mal qué días son de entreno. `routineWeek()` además convierte en
+  descanso cualquier hueco que apunte a un día inexistente.
+- La rutina vive a la vez en una **variable de módulo** (`RUTINA_PROPIA`) y en
+  el estado de React. La variable existe porque `getDay` es una función suelta
+  a la que llaman una docena de sitios sin pasar por React; el estado, para que
+  la interfaz se repinte al editar. Se escriben **juntas** en `aplicarRutina`:
+  si alguna vez solo se actualiza una, la app pinta una rutina y calcula con
+  la otra.
+- **`editarRutina(mutador)` es el único punto de escritura.** La primera
+  edición MATERIALIZA la rutina: la copia desde `DAYS` con las sustituciones y
+  el orden ya aplicados (`materializarRutina`) y después los borra. Desde ese
+  momento sustituir o mover un ejercicio **edita la rutina**, no la tapa con un
+  parche por posición — que es la causa raíz del fallo del Día 4. Por eso
+  `getEffectiveDay` cortocircuita cuando hay rutina propia: volver a aplicar
+  swaps y orden encima los duplicaría.
+- `materializarRutina` **no pasa por `getEffectiveDay`** justamente por ese
+  cortocircuito; aplica swaps y orden sobre `DAYS` por su cuenta.
+- Verificado en navegador que **materializar no cambia nada de lo que se ve**:
+  con un swap y un orden activos, una edición neutra (subir un ejercicio y
+  volver a bajarlo) deja la lista idéntica, byte a byte en los nombres.
+- "Rutina original" (`restaurarRutina`) borra `K_ROUTINE` y vuelve a `DAYS`.
+  No recupera los swaps ni el orden que se absorbieron: volver a la original
+  significa eso. El historial no se toca nunca, va por id de ejercicio.
+- La interfaz de edición está en `RoutineView`, detrás del botón "↕ Editar
+  rutina" (antes "Reordenar"): subir, bajar, ⚙ (parámetros, `SlotEditor`), −
+  (quitar) y "+ Añadir ejercicio", que reutiliza `ExerciseSwapSheet`.
+- En `SlotEditor`, **al cambiar el número de series hay que recortar o rellenar
+  la lista de RIR**: se guarda un valor por serie y la pantalla de
+  entrenamiento se quedaría sin RIR para la serie nueva.
+- Al añadir un ejercicio los parámetros de partida se derivan de
+  `muscleGroup` (grupos grandes 3×6-10 / 2,5 min; el resto 3×8-12 / 1,5-2 min)
+  porque el catálogo **no marca compuesto vs aislamiento**. Eso llegará con el
+  generador, que necesita músculo objetivo y patrón por ejercicio.
+
+## Reglas de la rutina POR DEFECTO (la de Dani)
 
 Están en la constante `DAYS`. Son de un entrenador: no las cambies por tu
 cuenta ni "optimices" nada. Solo las cambia el usuario, pidiéndolo
-explícitamente.
+explícitamente. **El generador de rutinas no debe escribir nunca aquí**: genera
+rutinas de perfil, en `K_ROUTINE`.
 
 **El 12/12/2026 el usuario reescribió entera la rutina desde una libreta
 suya.** Los cinco días de abajo son los vigentes. Ya no queda nada del

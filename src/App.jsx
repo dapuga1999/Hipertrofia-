@@ -2331,6 +2331,7 @@ const K_FOOD = k("food:v1"); // registro diario de comidas, indexado por fecha
 const K_FOODS = k("foods:v1"); // alimentos recientes/propios, indexados por id
 const K_PLAN = k("plan:v1"); // elecciones del plan por fecha + plantilla forzada
 const K_PLAN_FOODS = k("plan-foods:v1"); // correcciones de etiqueta sobre PLAN_FOODS
+const K_ROUTINE = k("routine:v1"); // rutina propia del perfil; sin ella se usa DAYS
 
 async function loadKey(key, fallback) {
   try {
@@ -3124,9 +3125,71 @@ const DEFAULT_WEEK = ["d1", "d2", "d3", null, "d4", "d5", null];
 function dayIdFor(dateISO, schedule) {
   if (schedule && Object.prototype.hasOwnProperty.call(schedule, dateISO)) return schedule[dateISO];
   const dow = (fromISO(dateISO).getDay() + 6) % 7;
-  return DEFAULT_WEEK[dow];
+  return routineWeek()[dow];
 }
-const getDay = (id) => DAYS.find((d) => d.id === id) || null;
+/* --- LA RUTINA DEL PERFIL ---------------------------------------------------
+
+   `DAYS` dejó de ser LA rutina: es la rutina POR DEFECTO. Cada perfil puede
+   tener la suya en `K_ROUTINE`, y mientras no la tenga se usa `DAYS`.
+
+   La rutina propia se guarda también en una variable de módulo porque `getDay`
+   es una función suelta a la que llaman una docena de sitios sin pasar por
+   React. El estado de React en `App` existe para que la interfaz se repinte al
+   editarla; la variable es la que leen las funciones puras. Las dos se
+   escriben juntas en `aplicarRutina`: **si alguna vez solo se actualiza una,
+   la app pinta una rutina y calcula con la otra.**
+
+   Al crear la rutina propia (`materializarRutina`) se absorben las
+   sustituciones y el orden personalizado, que hasta ahora eran parches por
+   POSICIÓN sobre una constante — la causa del fallo del Día 4 el 12/12. Una
+   vez absorbidos se borran: dentro de una rutina propia, sustituir un
+   ejercicio es editarla, no taparla. */
+let RUTINA_PROPIA = (() => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(K_ROUTINE) || "null");
+    return raw && Array.isArray(raw.days) && raw.days.length ? raw : null;
+  } catch {
+    return null;
+  }
+})();
+
+const routineDays = () => (RUTINA_PROPIA ? RUTINA_PROPIA.days : DAYS);
+const tieneRutinaPropia = () => !!RUTINA_PROPIA;
+
+/* El reparto semanal también va dentro de la rutina. Si no fuera así, una
+   rutina de 3 días seguiría repartiéndose con `DEFAULT_WEEK`, que asigna d1..d5
+   de lunes a sábado: el calendario pediría días que no existen y la pestaña
+   Dieta calcularía mal qué día es de entreno. */
+const routineWeek = () => {
+  const w = RUTINA_PROPIA && RUTINA_PROPIA.week;
+  if (!Array.isArray(w) || w.length !== 7) return DEFAULT_WEEK;
+  const ids = new Set(routineDays().map((d) => d.id));
+  // Un hueco que apunte a un día inexistente se trata como descanso.
+  return w.map((id) => (id && ids.has(id) ? id : null));
+};
+
+function aplicarRutina(rutina) {
+  RUTINA_PROPIA = rutina && Array.isArray(rutina.days) && rutina.days.length ? rutina : null;
+}
+
+/* Crea la rutina propia a partir de la de por defecto, absorbiendo las
+   sustituciones y el orden personalizado. No pasa por `getEffectiveDay`
+   justamente porque esa función cortocircuita cuando ya hay rutina propia. */
+function materializarRutina(swaps, customExercises, order) {
+  const all = mergeExercises(customExercises);
+  const days = DAYS.map((day) => {
+    let slots = day.slots.map((slot, i) => {
+      const exId = swaps && swaps[swapKey(day.id, i)];
+      return exId && exId !== slot.ex && all[exId] ? { ...slot, ex: exId } : { ...slot };
+    });
+    const perm = validOrder(order && order[day.id], slots.length);
+    if (perm) slots = perm.map((oi) => slots[oi]);
+    return { ...day, slots };
+  });
+  return { days, week: [...DEFAULT_WEEK] };
+}
+
+const getDay = (id) => routineDays().find((d) => d.id === id) || null;
 
 /* --- SUSTITUCIONES DE EJERCICIO ---------------------------------------------
    DAYS no se toca. Las sustituciones viven aparte (hipertrofia:swaps:v1,
@@ -3157,6 +3220,10 @@ function validOrder(order, n) {
 function getEffectiveDay(dayId, swaps, customExercises, order) {
   const day = getDay(dayId);
   if (!day) return day;
+  /* Con rutina propia, las sustituciones y el orden ya están incorporados en
+     ella: volver a aplicarlos encima los duplicaría. `oi` se mantiene porque
+     media interfaz lo usa para identificar el slot. */
+  if (tieneRutinaPropia()) return { ...day, slots: day.slots.map((sl, i) => ({ ...sl, oi: i })) };
   const all = mergeExercises(customExercises);
   let changed = false;
 
@@ -4657,7 +4724,7 @@ function WeekStrip({ selected, onSelect, log, schedule, swaps, order, customExer
   );
 }
 
-function ExerciseRow({ slot, index, videos, media, log, dateISO, isSwapped, onOpen, onToggle, onSwap, customExercises, reordering, onMove, isFirst, isLast }) {
+function ExerciseRow({ slot, index, videos, media, log, dateISO, isSwapped, onOpen, onToggle, onSwap, customExercises, reordering, onMove, isFirst, isLast, onEditParams, onRemove }) {
   const ex = getExercise(slot.ex, customExercises);
   const p = slotProgress(log, slot, dateISO);
   const scheme = Array.from({ length: slot.sets }, (_, i) => {
@@ -4713,7 +4780,7 @@ function ExerciseRow({ slot, index, videos, media, log, dateISO, isSwapped, onOp
         </div>
       </button>
       {reordering ? (
-        <div className="flex" style={{ gap: 6, flexShrink: 0 }}>
+        <div className="flex" style={{ gap: 5, flexShrink: 0 }}>
           {[["▲", -1, isFirst], ["▼", 1, isLast]].map(([txt, dir, off]) => (
             <button
               key={txt}
@@ -4721,7 +4788,7 @@ function ExerciseRow({ slot, index, videos, media, log, dateISO, isSwapped, onOp
               disabled={off}
               aria-label={dir < 0 ? "Subir ejercicio" : "Bajar ejercicio"}
               style={{
-                width: 38,
+                width: 34,
                 height: 38,
                 borderRadius: 10,
                 border: `1px solid ${off ? C.line : C.line2}`,
@@ -4736,6 +4803,20 @@ function ExerciseRow({ slot, index, videos, media, log, dateISO, isSwapped, onOp
               {txt}
             </button>
           ))}
+          <button
+            onClick={() => onEditParams && onEditParams(index)}
+            aria-label="Editar series, repeticiones, RIR y descanso"
+            style={{ width: 34, height: 38, borderRadius: 10, border: `1px solid ${C.line2}`, background: C.panel2, color: C.chalk, fontSize: 14, cursor: "pointer", padding: 0, fontFamily: FONT }}
+          >
+            ⚙
+          </button>
+          <button
+            onClick={() => onRemove && onRemove(index)}
+            aria-label="Quitar ejercicio de la rutina"
+            style={{ width: 34, height: 38, borderRadius: 10, border: `1px solid ${C.line2}`, background: C.panel2, color: C.muscle, fontSize: 18, cursor: "pointer", padding: 0, fontFamily: FONT, lineHeight: 1 }}
+          >
+            −
+          </button>
         </div>
       ) : (
       <button
@@ -5345,6 +5426,114 @@ function ExerciseSwapSheet({
   );
 }
 
+/* Editor de los parámetros de un ejercicio dentro de la rutina: series, rango
+   de repeticiones, RIR y descanso. El RIR se guarda como un valor por serie,
+   así que al cambiar el número de series hay que recortar o rellenar la lista
+   —si no, la pantalla de entrenamiento se queda sin RIR para la serie nueva. */
+function SlotEditor({ slot, onSave, onClose }) {
+  const [sets, setSets] = useState(slot.sets);
+  const [rmin, setRmin] = useState(slot.repRange[0]);
+  const [rmax, setRmax] = useState(slot.repRange[1]);
+  const [rest, setRest] = useState(slot.rest);
+  const [rir, setRir] = useState(slot.rir || []);
+
+  const cambiarSets = (n) => {
+    const v = Math.max(1, Math.min(8, n));
+    setSets(v);
+    setRir((prev) => {
+      const next = [...(prev || [])].slice(0, v);
+      while (next.length < v) next.push(next.length ? next[next.length - 1] : 1);
+      return next;
+    });
+  };
+
+  const guardar = () => {
+    const lo = Math.max(1, Math.min(50, Number(rmin) || 1));
+    const hi = Math.max(lo, Math.min(50, Number(rmax) || lo));
+    const seg = Math.max(15, Math.min(600, Number(rest) || 60));
+    onSave({
+      sets,
+      repRange: [lo, hi],
+      rir: rir.slice(0, sets),
+      rest: seg,
+      /* La etiqueta es lo que se lee en el cronómetro, así que se regenera
+         desde los segundos en vez de arrastrar la del slot original. */
+      restLabel: seg % 60 === 0 ? `${seg / 60} min` : `${(seg / 60).toFixed(1).replace(".", ",")} min`,
+    });
+    onClose();
+  };
+
+  const paso = (valor, set, min, max, step = 1) => (
+    <div className="flex" style={{ gap: 8, alignItems: "center" }}>
+      <button onClick={() => set(Math.max(min, valor - step))} style={estiloPaso}>−</button>
+      <div style={{ color: C.chalk, fontSize: 18, fontWeight: 800, minWidth: 54, textAlign: "center", fontVariantNumeric: "tabular-nums" }}>
+        {valor}
+      </div>
+      <button onClick={() => set(Math.min(max, valor + step))} style={estiloPaso}>+</button>
+    </div>
+  );
+
+  return (
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: C.scrim, zIndex: 70, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{ width: "100%", maxWidth: 520, maxHeight: "88vh", overflowY: "auto", background: C.ink, borderRadius: "22px 22px 0 0", borderTop: `1px solid ${C.line2}`, padding: 18, paddingBottom: "calc(18px + env(safe-area-inset-bottom, 0px))" }}
+      >
+        <div style={{ color: C.chalk, fontSize: 19, fontWeight: 800, marginBottom: 16 }}>Parámetros</div>
+
+        <div className="flex items-center justify-between" style={{ marginBottom: 16 }}>
+          <Label>Series</Label>
+          {paso(sets, cambiarSets, 1, 8)}
+        </div>
+
+        <Label style={{ marginBottom: 8 }}>Repeticiones</Label>
+        <div className="flex" style={{ gap: 10, marginBottom: 18, alignItems: "center" }}>
+          {paso(Number(rmin), (v) => setRmin(v), 1, 50)}
+          <span style={{ color: C.muted, fontSize: 15 }}>a</span>
+          {paso(Number(rmax), (v) => setRmax(v), 1, 50)}
+        </div>
+
+        <Label style={{ marginBottom: 8 }}>RIR por serie</Label>
+        <div className="flex" style={{ gap: 8, marginBottom: 18, flexWrap: "wrap" }}>
+          {rir.map((v, i) => (
+            <button
+              key={i}
+              onClick={() => setRir((prev) => prev.map((x, j) => (j === i ? (x + 1) % 5 : x)))}
+              style={{ background: C.panel2, border: `1px solid ${C.line2}`, borderRadius: 11, padding: "10px 14px", color: C.chalk, fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: FONT }}
+            >
+              {i + 1}ª: {v}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center justify-between" style={{ marginBottom: 22 }}>
+          <Label>Descanso (s)</Label>
+          {paso(Number(rest), (v) => setRest(v), 15, 600, 15)}
+        </div>
+
+        <div className="flex gap-2">
+          <Btn variant="quiet" onClick={onClose}>Cancelar</Btn>
+          <Btn variant="signal" onClick={guardar}>Guardar</Btn>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const estiloPaso = {
+  width: 42,
+  height: 42,
+  borderRadius: 12,
+  background: C.panel2,
+  border: `1px solid ${C.line2}`,
+  color: C.chalk,
+  fontSize: 20,
+  fontWeight: 700,
+  cursor: "pointer",
+  fontFamily: FONT,
+  flexShrink: 0,
+};
+
 function RoutineView({
   selected,
   setSelected,
@@ -5362,10 +5551,19 @@ function RoutineView({
   onDeleteExercise,
   order,
   onSetOrder,
+  routine,
+  onMoverSlot,
+  onQuitarSlot,
+  onAnadirSlot,
+  onEditarSlot,
+  onRestaurarRutina,
 }) {
   const [picking, setPicking] = useState(false);
   const [swapIndex, setSwapIndex] = useState(null);
   const [reordering, setReordering] = useState(false);
+  const [editandoSlot, setEditandoSlot] = useState(null);
+  const [anadiendo, setAnadiendo] = useState(false);
+  const [quitando, setQuitando] = useState(null);
   const dayId = dayIdFor(selected, schedule);
   const rawDay = getDay(dayId);
   const day = getEffectiveDay(dayId, swaps, customExercises, order);
@@ -5477,11 +5675,11 @@ function RoutineView({
                   fontFamily: FONT,
                 }}
               >
-                {reordering ? "Listo" : "↕ Reordenar"}
+                {reordering ? "Listo" : "↕ Editar rutina"}
               </button>
-              {order && order[dayId] && (
+              {routine && (
                 <button
-                  onClick={() => onSetOrder(dayId, null)}
+                  onClick={() => onRestaurarRutina()}
                   style={{
                     background: "none",
                     border: "none",
@@ -5492,7 +5690,7 @@ function RoutineView({
                     padding: "7px 4px",
                   }}
                 >
-                  Restaurar orden
+                  Rutina original
                 </button>
               )}
             </div>
@@ -5514,21 +5712,79 @@ function RoutineView({
                 reordering={reordering}
                 isFirst={i === 0}
                 isLast={i === day.slots.length - 1}
-                onMove={(from, dir) => {
-                  const to = from + dir;
-                  if (to < 0 || to >= day.slots.length) return;
-                  const perm = day.slots.map((sl) => sl.oi);
-                  [perm[from], perm[to]] = [perm[to], perm[from]];
-                  onSetOrder(day.id, perm);
-                }}
+                /* Mover escribe en la RUTINA, no en la capa de orden: en cuanto
+                   hay rutina propia esa capa deja de aplicarse. `onMoverSlot`
+                   la materializa si hace falta. */
+                onMove={(from, dir) => onMoverSlot(day.id, from, dir)}
+                onEditParams={() => setEditandoSlot(i)}
+                onRemove={() => setQuitando(i)}
               />
             ))}
+
+            {reordering && (
+              <div style={{ marginTop: 14 }}>
+                <Btn variant="quiet" onClick={() => setAnadiendo(true)}>+ Añadir ejercicio</Btn>
+                <p style={{ color: C.dim, fontSize: 12, lineHeight: 1.5, margin: "10px 2px 0" }}>
+                  Los cambios son de este perfil. El historial no se toca: va por
+                  ejercicio, no por rutina.
+                </p>
+              </div>
+            )}
 
             <div style={{ marginTop: 22 }}>
               <Btn variant="signal" onClick={() => onOpenExercise(day.id, 0, selected)}>
                 {p.done > 0 ? "Continuar entrenamiento" : "Empezar entrenamiento"}
               </Btn>
             </div>
+
+            {editandoSlot !== null && day.slots[editandoSlot] && (
+              <SlotEditor
+                slot={day.slots[editandoSlot]}
+                onSave={(cambios) => onEditarSlot(day.id, editandoSlot, cambios)}
+                onClose={() => setEditandoSlot(null)}
+              />
+            )}
+
+            {anadiendo && (
+              <ExerciseSwapSheet
+                currentExId={null}
+                originalExId={null}
+                log={log}
+                customExercises={customExercises}
+                onPick={(exId) => {
+                  onAnadirSlot(day.id, exId);
+                  setAnadiendo(false);
+                }}
+                onRestore={null}
+                onClose={() => setAnadiendo(false)}
+                onCreateExercise={onCreateExercise}
+                onUpdateExercise={onUpdateExercise}
+                onDeleteExercise={onDeleteExercise}
+              />
+            )}
+
+            {quitando !== null && day.slots[quitando] && (
+              <div
+                onClick={() => setQuitando(null)}
+                style={{ position: "fixed", inset: 0, background: C.scrim, zIndex: 70, display: "flex", alignItems: "center", justifyContent: "center", padding: 22 }}
+              >
+                <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 380, background: C.panel, borderRadius: 18, border: `1px solid ${C.line2}`, padding: 20 }}>
+                  <div style={{ color: C.chalk, fontSize: 17, fontWeight: 800, marginBottom: 8 }}>
+                    Quitar de la rutina
+                  </div>
+                  <p style={{ color: C.muted, fontSize: 14, lineHeight: 1.55, margin: "0 0 18px" }}>
+                    Se quita <b>{getExercise(day.slots[quitando].ex, customExercises).name}</b> de{" "}
+                    {day.label}. Lo que ya tengas registrado de este ejercicio se conserva.
+                  </p>
+                  <div className="flex gap-2">
+                    <Btn variant="quiet" onClick={() => setQuitando(null)}>Cancelar</Btn>
+                    <Btn variant="danger" onClick={() => { onQuitarSlot(day.id, quitando); setQuitando(null); }}>
+                      Quitar
+                    </Btn>
+                  </div>
+                </div>
+              </div>
+            )}
           </>
         )}
       </div>
@@ -5559,7 +5815,7 @@ function RoutineView({
           >
             <div style={{ width: 40, height: 4, background: C.line2, borderRadius: 4, margin: "6px auto 18px" }} />
             <Label style={{ marginBottom: 12 }}>Entrenamiento del {dateLabel}</Label>
-            {DAYS.map((dd) => (
+            {routineDays().map((dd) => (
               <button
                 key={dd.id}
                 onClick={() => {
@@ -5653,7 +5909,7 @@ function HistoryView({ log, openSheet, swaps, order, customExercises }) {
   // Busca en los días YA con sus sustituciones aplicadas: un ejercicio
   // propio o del catálogo ampliado no aparece nunca en DAYS en crudo.
   const slotFor = (exId) => {
-    for (const d of DAYS) {
+    for (const d of routineDays()) {
       const eff = getEffectiveDay(d.id, swaps, customExercises, order);
       const s = eff.slots.find((x) => x.ex === exId);
       if (s) return s;
@@ -8027,6 +8283,11 @@ export default function App() {
     }
   });
   const [order, setOrder] = useState({});
+  /* La rutina propia del perfil, o null si usa la de por defecto. El valor
+     inicial sale de la variable de módulo, que se lee de localStorage de forma
+     sincrónica al cargar: `loadKey` es asíncrona y `getDay` necesita la rutina
+     desde el primer render. */
+  const [routine, setRoutine] = useState(() => RUTINA_PROPIA);
   const [plan, setPlan] = useState(PLAN_DEFAULT);
   const [planFoodOverrides, setPlanFoodOverrides] = useState({});
 
@@ -8110,15 +8371,125 @@ export default function App() {
     });
   }, []);
 
-  const setExerciseSwap = useCallback((dayId, index, exId) => {
-    setSwaps((prev) => {
-      const key = swapKey(dayId, index);
-      const next = { ...prev };
-      if (exId) next[key] = exId;
-      else delete next[key];
-      saveKey(K_SWAPS, next);
-      return next;
-    });
+  /* --- EDICIÓN DE LA RUTINA -------------------------------------------------
+
+     Punto único por donde se cambia la rutina. Recibe un mutador que recibe la
+     rutina y devuelve la nueva.
+
+     La primera edición MATERIALIZA la rutina: la copia desde `DAYS` con las
+     sustituciones y el orden ya aplicados, y los borra. Desde ese momento
+     sustituir un ejercicio o moverlo es editar la rutina, no taparla con un
+     parche por posición — que es lo que daba el fallo del Día 4.
+
+     Lo que el usuario ve no cambia al materializar: `materializarRutina`
+     produce exactamente la rutina que ya estaba viendo. */
+  const editarRutina = useCallback(
+    (mutador) => {
+      setRoutine((prev) => {
+        const base = prev || materializarRutina(swaps, customExercises, order);
+        const next = mutador({ days: base.days.map((d) => ({ ...d, slots: d.slots.map((sl) => ({ ...sl })) })), week: [...base.week] });
+        if (!next || !Array.isArray(next.days) || !next.days.length) return prev;
+        /* La variable de módulo y el estado se escriben juntos: `getDay` lee la
+           variable, la interfaz se repinta por el estado. */
+        aplicarRutina(next);
+        saveKey(K_ROUTINE, next);
+        if (!prev) {
+          // Ya están dentro de la rutina: dejarlos duplicaría el efecto.
+          setSwaps({});
+          saveKey(K_SWAPS, {});
+          setOrder({});
+          saveKey(K_ORDER, {});
+        }
+        return next;
+      });
+    },
+    [swaps, order, customExercises]
+  );
+
+  /* Sustituir el ejercicio de un slot. Antes escribía en `swaps`; ahora edita
+     la rutina. Se mantiene la firma (dayId, index, exId) porque la usan
+     RoutineView y la pantalla de entrenamiento. */
+  const setExerciseSwap = useCallback(
+    (dayId, index, exId) => {
+      if (!exId) return;
+      editarRutina((r) => ({
+        ...r,
+        days: r.days.map((d) =>
+          d.id !== dayId ? d : { ...d, slots: d.slots.map((sl, i) => (i === index ? { ...sl, ex: exId } : sl)) }
+        ),
+      }));
+    },
+    [editarRutina]
+  );
+
+  const moverSlot = useCallback(
+    (dayId, from, dir) => {
+      editarRutina((r) => ({
+        ...r,
+        days: r.days.map((d) => {
+          if (d.id !== dayId) return d;
+          const to = from + dir;
+          if (to < 0 || to >= d.slots.length) return d;
+          const slots = [...d.slots];
+          [slots[from], slots[to]] = [slots[to], slots[from]];
+          return { ...d, slots };
+        }),
+      }));
+    },
+    [editarRutina]
+  );
+
+  const quitarSlot = useCallback(
+    (dayId, index) => {
+      editarRutina((r) => ({
+        ...r,
+        days: r.days.map((d) =>
+          d.id !== dayId ? d : { ...d, slots: d.slots.filter((_, i) => i !== index) }
+        ),
+      }));
+    },
+    [editarRutina]
+  );
+
+  const anadirSlot = useCallback(
+    (dayId, exId) => {
+      const ex = getExercise(exId, customExercises);
+      /* Parámetros de partida siguiendo el patrón del propio usuario: grupos
+         grandes 3×6-10 RIR 1/0/0 con 2,5 min, el resto 3×8-12 con 1,5-2 min.
+         Se derivan de `muscleGroup` porque es el único campo que distingue algo
+         hoy; el catálogo no marca compuesto vs aislamiento (lo hará cuando
+         entre el generador). Son un punto de partida: se editan después. */
+      const GRANDES = ["Pecho", "Espalda", "Pierna", "Cuádriceps", "Isquiotibiales", "Glúteo"];
+      const grande = ex && GRANDES.includes(ex.muscleGroup);
+      const nuevo = grande
+        ? { ex: exId, sets: 3, repRange: [6, 10], rir: [1, 0, 0], rest: 150, restLabel: "2-3 min" }
+        : { ex: exId, sets: 3, repRange: [8, 12], rir: [1, 0, 0], rest: 105, restLabel: "1,5-2 min" };
+      editarRutina((r) => ({
+        ...r,
+        days: r.days.map((d) => (d.id !== dayId ? d : { ...d, slots: [...d.slots, nuevo] })),
+      }));
+    },
+    [editarRutina, customExercises]
+  );
+
+  const editarSlot = useCallback(
+    (dayId, index, cambios) => {
+      editarRutina((r) => ({
+        ...r,
+        days: r.days.map((d) =>
+          d.id !== dayId ? d : { ...d, slots: d.slots.map((sl, i) => (i === index ? { ...sl, ...cambios } : sl)) }
+        ),
+      }));
+    },
+    [editarRutina]
+  );
+
+  /* Vuelve a la rutina por defecto. No toca el historial: va por id de
+     ejercicio y sobrevive a cualquier cambio de rutina. */
+  const restaurarRutina = useCallback(() => {
+    setRoutine(null);
+    aplicarRutina(null);
+    saveKey(K_ROUTINE, null);
   }, []);
 
   /* Guarda el orden de un día como permutación de los índices originales.
@@ -8519,6 +8890,12 @@ export default function App() {
                 swaps={swaps}
                 order={order}
                 onSetOrder={setDayOrder}
+                routine={routine}
+                onMoverSlot={moverSlot}
+                onQuitarSlot={quitarSlot}
+                onAnadirSlot={anadirSlot}
+                onEditarSlot={editarSlot}
+                onRestaurarRutina={restaurarRutina}
                 onSetExerciseSwap={setExerciseSwap}
                 customExercises={customExercises}
                 onCreateExercise={createExercise}
