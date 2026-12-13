@@ -48,6 +48,52 @@ Publicado en `https://dapuga1999.github.io/Hipertrofia-`.
 - Límite de ~5 MB en localStorage. Los GIFs se guardan en base64, así que
   cuidado al añadir funciones que escriban mucho.
 
+## Perfiles (13/12/2026)
+
+Varias personas en la misma instalación, cada una con su historial, su dieta y
+sus ajustes. Dos decisiones sostienen todo lo demás, y ninguna es casual:
+
+1. **El perfil base (`p1`) sigue usando las claves SIN prefijo**, las de
+   siempre. Así **no hay migración**: los datos que ya existían no se mueven,
+   ni se copian, ni se renombran. Después de lo del 12/12 no tenía sentido
+   arriesgar el historial del usuario para que todos los perfiles tuvieran
+   claves simétricas. Solo los perfiles nuevos llevan su id:
+   `hipertrofia:<id>:log:v1`.
+2. **El perfil activo se resuelve UNA vez al cargar el módulo** y las
+   constantes `K_*` se construyen con él, vía el helper `k(nombre)`. Cambiar de
+   perfil **recarga la página**. Por eso ninguna de las ~100 llamadas a
+   `loadKey`/`saveKey` sabe que existen los perfiles: siguen recibiendo una
+   constante. Si algún día se quiere cambiar de perfil sin recargar, hay que
+   convertir esas constantes en algo reactivo y revisar los ~100 sitios; no es
+   un cambio pequeño.
+
+- `K_PROFILES` (`hipertrofia:profiles:v1`) y `K_THEME` son **globales**: el
+  registro de quién existe no puede vivir dentro de un perfil, y la apariencia
+  es del aparato, no de la persona.
+- **El perfil base no se puede borrar** y la interfaz no ofrece el botón: sus
+  datos son los de las claves históricas, así que borrarlo sería borrar el
+  historial original de la app. Borrar cualquier otro elimina solo las claves
+  con su prefijo.
+- Los ids nuevos llevan marca de tiempo (`"p" + Date.now().toString(36)`) para
+  no chocar con uno borrado cuyas claves hubieran quedado sueltas.
+- **Cuidado con las claves literales.** `resumenCopia` leía
+  `"hipertrofia:log:v1"` a pelo y, con perfiles, le enseñaba a cualquier perfil
+  las sesiones del base: ahora usa `K_LOG`. El único sitio donde un literal es
+  correcto es `cuentaDe` en `ProfilePanel`, que consulta a propósito perfiles
+  que no son el activo. Si añades algo que lea `localStorage` directo, usa
+  `K_*` salvo que quieras justo eso.
+- La copia de seguridad barre por prefijo `hipertrofia:`, así que **coge todos
+  los perfiles de golpe** sin saber nada de ellos. Verificado: exporta los dos
+  y vuelven ambos al importar.
+- Verificado en navegador: los datos del base quedan intactos byte a byte
+  después de que otro perfil entrene, el perfil nuevo arranca a cero, borrar
+  uno no toca al otro.
+- **Pendiente (fase 2):** la rutina (`DAYS`) y el plan de comidas
+  (`DIET_TEMPLATES`/`PLAN_FOODS`) siguen siendo constantes del código, así que
+  un perfil nuevo ve la rutina y la dieta del usuario. Falta un editor de
+  rutina de verdad (añadir/quitar ejercicios y días, series, rangos, RIR,
+  descansos) y un plan por perfil. El usuario lo pidió el 13/12/2026.
+
 ## Pérdida de datos: lo que pasó el 12/12/2026 y cómo se evita
 
 El usuario **perdió todas sus cargas**. Causa: tuvo que borrar el icono de la

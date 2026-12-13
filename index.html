@@ -158,9 +158,14 @@
              cargado. Si no coinciden, hay versión nueva. */
           const bundleRemoto = async () => {
             const res = await fetch("./index.html?v=" + Date.now(), { cache: "no-store" });
-            const html = await res.text();
-            const m = html.match(/src="[^"]*\/(index-[^"\/]+\.js)"/);
-            return m ? m[1] : null;
+            /* Se parsea el HTML en vez de buscarlo con una expresión regular:
+               este mismo archivo contiene scripts en línea cuyo TEXTO puede
+               parecerse a un `src="...js"`, y una regex sobre la cadena cruda
+               puede quedarse con esa coincidencia falsa. `DOMParser` no ejecuta
+               nada ni descarga nada, solo construye el árbol. */
+            const doc = new DOMParser().parseFromString(await res.text(), "text/html");
+            const el = doc.querySelector('script[type="module"][src]');
+            return el ? el.getAttribute("src").split("/").pop() : null;
           };
           const bundlesLocales = () =>
             [...document.querySelectorAll("script[src]")].map((s) => s.getAttribute("src").split("/").pop());

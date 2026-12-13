@@ -2261,23 +2261,76 @@ function buildExerciseGroups(customExercises) {
 /* ============================================================================
    4. ALMACENAMIENTO
    ========================================================================== */
-const K_LOG = "hipertrofia:log:v1";
-const K_CFG = "hipertrofia:config:v1";
-const K_SESSION = "hipertrofia:session:v1";
-const K_MEDIA = "hipertrofia:media:v1";
-const K_SWAPS = "hipertrofia:swaps:v1";
-const K_ORDER = "hipertrofia:order:v1"; // orden personalizado por día: dayId → permutación
-const K_EXERCISES = "hipertrofia:exercises:v1";
-const K_NUTRITION = "hipertrofia:nutrition:v1";
+/* ----------------------------------------------------------------------------
+   PERFILES
+
+   Varias personas en la misma instalación, cada una con su historial, su dieta
+   y sus ajustes. Dos decisiones que sostienen todo lo demás:
+
+   1. **El perfil original (`p1`) sigue usando las claves SIN prefijo**, las de
+      siempre. Así no hay migración: los datos que ya existen no se mueven ni se
+      copian ni se renombran, que es exactamente lo que no quiero volver a
+      arriesgar. Solo los perfiles nuevos llevan su id en la clave.
+   2. **El perfil activo se resuelve UNA vez, al cargar el módulo**, y las
+      constantes `K_*` se construyen con él. Cambiar de perfil recarga la
+      página. Por eso ninguna de las ~100 llamadas a `loadKey`/`saveKey`
+      necesita saber que existen los perfiles: siguen recibiendo una constante.
+      Si algún día se quisiera cambiar de perfil sin recargar, habría que
+      convertir esas constantes en algo reactivo y revisar los ~100 sitios.
+
+   `K_PROFILES` y `K_THEME` son GLOBALES, no por perfil: el registro de quién
+   existe no puede vivir dentro de un perfil, y la apariencia es del aparato.
+   -------------------------------------------------------------------------- */
+const K_PROFILES = "hipertrofia:profiles:v1";
+const PERFIL_BASE = "p1";
+
+function leerPerfiles() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(K_PROFILES) || "null");
+    if (raw && Array.isArray(raw.lista) && raw.lista.length) {
+      const activo = raw.lista.some((x) => x.id === raw.activo) ? raw.activo : raw.lista[0].id;
+      return { activo, lista: raw.lista };
+    }
+  } catch {}
+  return { activo: PERFIL_BASE, lista: [{ id: PERFIL_BASE, nombre: "Yo" }] };
+}
+
+function guardarPerfiles(p) {
+  try {
+    localStorage.setItem(K_PROFILES, JSON.stringify(p));
+  } catch {}
+}
+
+const PERFIL_ACTIVO = (() => {
+  try {
+    return leerPerfiles().activo;
+  } catch {
+    return PERFIL_BASE;
+  }
+})();
+
+/* Construye la clave del perfil activo. El perfil base se queda con la clave
+   histórica, sin su id dentro. */
+const k = (nombre) =>
+  PERFIL_ACTIVO === PERFIL_BASE ? `hipertrofia:${nombre}` : `hipertrofia:${PERFIL_ACTIVO}:${nombre}`;
+
+const K_LOG = k("log:v1");
+const K_CFG = k("config:v1");
+const K_SESSION = k("session:v1");
+const K_MEDIA = k("media:v1");
+const K_SWAPS = k("swaps:v1");
+const K_ORDER = k("order:v1"); // orden personalizado por día: dayId → permutación
+const K_EXERCISES = k("exercises:v1");
+const K_NUTRITION = k("nutrition:v1");
 const NUTRITION_DEFAULT = { profile: null, weights: [], adjustment: null, mealCount: 4 };
 /* choices: elecciones del plan por fecha; lastChoices: las últimas usadas,
    que sirven de predeterminadas para un día nuevo; overrides: plantilla
    (entreno/descanso) forzada para una fecha concreta. */
 const PLAN_DEFAULT = { choices: {}, lastChoices: {}, overrides: {} };
-const K_FOOD = "hipertrofia:food:v1"; // registro diario de comidas, indexado por fecha
-const K_FOODS = "hipertrofia:foods:v1"; // alimentos recientes/propios, indexados por id
-const K_PLAN = "hipertrofia:plan:v1"; // elecciones del plan por fecha + plantilla forzada
-const K_PLAN_FOODS = "hipertrofia:plan-foods:v1"; // correcciones de etiqueta sobre PLAN_FOODS
+const K_FOOD = k("food:v1"); // registro diario de comidas, indexado por fecha
+const K_FOODS = k("foods:v1"); // alimentos recientes/propios, indexados por id
+const K_PLAN = k("plan:v1"); // elecciones del plan por fecha + plantilla forzada
+const K_PLAN_FOODS = k("plan-foods:v1"); // correcciones de etiqueta sobre PLAN_FOODS
 
 async function loadKey(key, fallback) {
   try {
@@ -2325,7 +2378,11 @@ function restoreAll(obj) {
 /* Cuántas sesiones hay dentro, para que el botón no sea un salto de fe. */
 function resumenCopia() {
   try {
-    const log = JSON.parse(localStorage.getItem("hipertrofia:log:v1") || "{}");
+    /* K_LOG, no la clave literal: con perfiles, la literal es la del perfil
+       base y el panel le enseñaba a cualquier otro perfil las sesiones de
+       aquel. (El `cuentaDe` de ProfilePanel sí usa literales a propósito:
+       consulta perfiles que no son el activo.) */
+    const log = JSON.parse(localStorage.getItem(K_LOG) || "{}");
     const ejercicios = Object.keys(log).length;
     const sesiones = Object.values(log).reduce((a, l) => a + (l ? l.length : 0), 0);
     return { ejercicios, sesiones };
@@ -3214,6 +3271,7 @@ function Btn({ children, onClick, variant = "solid", disabled, style }) {
     diet: { background: C.dietAccent, color: C.onAccent },
     ghost: { background: "transparent", color: C.chalk, border: `1px solid ${C.line2}` },
     quiet: { background: C.panel2, color: C.muted, border: `1px solid ${C.line}` },
+    danger: { background: C.muscle, color: C.onAccent },
   };
   return (
     <button
@@ -5709,6 +5767,189 @@ function HistoryView({ log, openSheet, swaps, order, customExercises }) {
 /* ============================================================================
    18. AJUSTES
    ========================================================================== */
+/* Selector de perfiles. Cambiar de perfil recarga la página: las constantes
+   K_* se construyen con el perfil activo al cargar el módulo, así que no hay
+   forma de cambiarlas en caliente (ni hace falta). */
+function ProfilePanel() {
+  const [reg, setReg] = useState(() => leerPerfiles());
+  const [abierto, setAbierto] = useState(false);
+  const [editando, setEditando] = useState(null);
+  const [nombre, setNombre] = useState("");
+  const [borrando, setBorrando] = useState(null);
+
+  const activo = reg.lista.find((x) => x.id === reg.activo) || reg.lista[0];
+
+  const persistir = (next) => {
+    setReg(next);
+    guardarPerfiles(next);
+  };
+
+  const cambiarA = (id) => {
+    if (id === reg.activo) return setAbierto(false);
+    guardarPerfiles({ ...reg, activo: id });
+    window.location.reload();
+  };
+
+  const crear = () => {
+    const n = (nombre || "").trim();
+    if (!n) return;
+    /* El id lleva la marca de tiempo para que no pueda chocar con uno borrado
+       cuyas claves siguieran por ahí. */
+    const id = "p" + Date.now().toString(36);
+    persistir({ activo: reg.activo, lista: [...reg.lista, { id, nombre: n }] });
+    setNombre("");
+    setEditando(null);
+  };
+
+  const renombrar = (id) => {
+    const n = (nombre || "").trim();
+    if (!n) return;
+    persistir({ ...reg, lista: reg.lista.map((x) => (x.id === id ? { ...x, nombre: n } : x)) });
+    setNombre("");
+    setEditando(null);
+  };
+
+  const borrar = (id) => {
+    /* El perfil base no se puede borrar: sus datos son los de las claves
+       históricas, sin prefijo, y borrarlas sería borrar el historial original
+       de la app. La interfaz tampoco ofrece el botón. */
+    if (id === PERFIL_BASE || id === reg.activo) return;
+    Object.keys(localStorage)
+      .filter((kk) => kk.startsWith(`hipertrofia:${id}:`))
+      .forEach((kk) => localStorage.removeItem(kk));
+    persistir({ ...reg, lista: reg.lista.filter((x) => x.id !== id) });
+    setBorrando(null);
+  };
+
+  const cuentaDe = (id) => {
+    try {
+      const clave = id === PERFIL_BASE ? "hipertrofia:log:v1" : `hipertrofia:${id}:log:v1`;
+      const log = JSON.parse(localStorage.getItem(clave) || "{}");
+      return Object.values(log).reduce((a, l) => a + (l ? l.length : 0), 0);
+    } catch {
+      return 0;
+    }
+  };
+
+  return (
+    <>
+      <Panel style={{ padding: 17, marginBottom: 18 }}>
+        <Label>Perfil</Label>
+        <div className="flex" style={{ alignItems: "center", justifyContent: "space-between", marginTop: 6 }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ color: C.chalk, fontSize: 22, fontWeight: 800, letterSpacing: "-0.02em" }}>
+              {activo ? activo.nombre : "Yo"}
+            </div>
+            <div style={{ color: C.muted, fontSize: 13, marginTop: 2 }}>
+              {reg.lista.length === 1
+                ? "Solo tú. Crea otro para que alguien use la app sin tocar tus datos."
+                : `${reg.lista.length} perfiles en este móvil`}
+            </div>
+          </div>
+          <Btn variant="quiet" onClick={() => setAbierto(true)}>Cambiar</Btn>
+        </div>
+      </Panel>
+
+      {abierto && (
+        <div
+          onClick={() => setAbierto(false)}
+          style={{ position: "fixed", inset: 0, background: C.scrim, zIndex: 60, display: "flex", alignItems: "flex-end", justifyContent: "center" }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: "100%", maxWidth: 520, maxHeight: "85vh", overflowY: "auto",
+              background: C.ink, borderRadius: "22px 22px 0 0", borderTop: `1px solid ${C.line2}`,
+              padding: 18, paddingBottom: "calc(18px + env(safe-area-inset-bottom, 0px))",
+            }}
+          >
+            <div style={{ color: C.chalk, fontSize: 19, fontWeight: 800, marginBottom: 4 }}>Perfiles</div>
+            <p style={{ color: C.muted, fontSize: 13, lineHeight: 1.5, margin: "0 0 16px" }}>
+              Cada perfil tiene su propio historial, su dieta y sus ajustes. Nada se comparte.
+            </p>
+
+            {reg.lista.map((pr) => {
+              const esActivo = pr.id === reg.activo;
+              return (
+                <div key={pr.id} style={{ borderBottom: `1px solid ${C.line}`, padding: "12px 0" }}>
+                  {editando === pr.id ? (
+                    <div className="flex gap-2" style={{ alignItems: "center" }}>
+                      <input
+                        value={nombre}
+                        onChange={(e) => setNombre(e.target.value)}
+                        placeholder="Nombre"
+                        style={{ flex: 1, minWidth: 0, fontSize: 16, padding: "10px 12px", borderRadius: 10, border: `1px solid ${C.line2}`, background: C.panel2, color: C.chalk, fontFamily: FONT }}
+                      />
+                      <Btn variant="brand" onClick={() => renombrar(pr.id)}>Guardar</Btn>
+                    </div>
+                  ) : (
+                    <div className="flex" style={{ alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                      <button
+                        onClick={() => cambiarA(pr.id)}
+                        style={{ flex: 1, minWidth: 0, textAlign: "left", background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: FONT }}
+                      >
+                        <div style={{ color: esActivo ? C.brand : C.chalk, fontSize: 16, fontWeight: 700 }}>
+                          {pr.nombre} {esActivo && "·  en uso"}
+                        </div>
+                        <div style={{ color: C.dim, fontSize: 12, marginTop: 2 }}>
+                          {cuentaDe(pr.id)} {cuentaDe(pr.id) === 1 ? "sesión" : "sesiones"}
+                        </div>
+                      </button>
+                      <button
+                        onClick={() => { setEditando(pr.id); setNombre(pr.nombre); }}
+                        style={{ background: "none", border: `1px solid ${C.line2}`, borderRadius: 9, color: C.muted, fontSize: 12, padding: "7px 10px", cursor: "pointer", fontFamily: FONT }}
+                      >
+                        Renombrar
+                      </button>
+                      {pr.id !== PERFIL_BASE && !esActivo && (
+                        <button
+                          onClick={() => setBorrando(pr.id)}
+                          style={{ background: "none", border: `1px solid ${C.line2}`, borderRadius: 9, color: C.muscle, fontSize: 12, padding: "7px 10px", cursor: "pointer", fontFamily: FONT }}
+                        >
+                          Borrar
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {borrando === pr.id && (
+                    <div style={{ marginTop: 10, padding: 12, borderRadius: 12, background: C.panel2 }}>
+                      <p style={{ color: C.chalk, fontSize: 13, lineHeight: 1.5, margin: "0 0 10px" }}>
+                        Se borra el historial, la dieta y los ajustes de <b>{pr.nombre}</b>. No se puede deshacer.
+                      </p>
+                      <div className="flex gap-2">
+                        <Btn variant="quiet" onClick={() => setBorrando(null)}>Cancelar</Btn>
+                        <Btn variant="danger" onClick={() => borrar(pr.id)}>Borrar perfil</Btn>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {editando === "nuevo" ? (
+              <div className="flex gap-2" style={{ alignItems: "center", marginTop: 16 }}>
+                <input
+                  value={nombre}
+                  onChange={(e) => setNombre(e.target.value)}
+                  placeholder="Nombre del perfil"
+                  style={{ flex: 1, minWidth: 0, fontSize: 16, padding: "10px 12px", borderRadius: 10, border: `1px solid ${C.line2}`, background: C.panel2, color: C.chalk, fontFamily: FONT }}
+                />
+                <Btn variant="brand" onClick={crear}>Crear</Btn>
+              </div>
+            ) : (
+              <div style={{ marginTop: 16 }}>
+                <Btn variant="brand" onClick={() => { setEditando("nuevo"); setNombre(""); }}>
+                  Nuevo perfil
+                </Btn>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 /* Copia de seguridad. Deliberadamente arriba del todo en Perfil y con el aviso
    explícito: los datos de esta app viven solo en el móvil y desaparecen si se
    borra el icono de la pantalla de inicio. */
@@ -5829,6 +6070,7 @@ function SettingsView({ videos, media, onSetVideo, onSetMedia, onReset, customEx
         </p>
       </Panel>
 
+      <ProfilePanel />
       <BackupPanel />
 
       <Panel style={{ padding: 17, marginBottom: 18 }}>
