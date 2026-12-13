@@ -2766,6 +2766,15 @@ const ALT_FOODS = {
 /* Qué macro se iguala en cada rol. */
 const MACRO_DE_ROL = { proteina: "p", hidrato: "c", grasa: "g", fruta: "kcal", verdura: "kcal" };
 
+/* Margen de calorías que se da por bueno en una sustitución. Lo fijó el
+   usuario el 13/12/2026: igualar el macro no basta, las calorías también
+   tienen que cuadrar. Por debajo de esto no se considera descuadre — el
+   redondeo a 5 g ya mete algo de error por sí solo. */
+const MARGEN_KCAL = 50;
+/* Y el margen del propio macro que se iguala, para los sustitutos que van por
+   unidades enteras y no pueden ajustarse fino. */
+const MARGEN_MACRO = 0.06;
+
 /* Alternativas a un alimento del plan, con la cantidad ya ajustada.
 
    Devuelve la cantidad REDONDEADA y los macros recalculados con esa cantidad
@@ -2816,6 +2825,12 @@ function equivalenciasPara(foodId, qty, planFoods) {
         macro,
         logrado,
         desvio: (logrado - objetivo) / objetivo,
+        /* Cuadra = iguala el macro Y no se va de calorías. Las que no cuadran
+           no se descartan: se ofrecen aparte, compensando el exceso con otro
+           alimento de la misma comida (ver `compensarKcal`). */
+        cuadra:
+          Math.abs((logrado - objetivo) / objetivo) <= MARGEN_MACRO &&
+          Math.abs(kcal - Math.round(base.kcal * factorBase)) <= MARGEN_KCAL,
       };
     })
     .filter(Boolean)
@@ -2827,6 +2842,56 @@ function equivalenciasPara(foodId, qty, planFoods) {
       const tb = Math.floor(Math.abs(b.desvio) / 0.05);
       return ta !== tb ? ta - tb : Math.abs(a.deltaKcal) - Math.abs(b.deltaKcal);
     });
+}
+
+/* Reparte un exceso (o defecto) de calorías sobre los OTROS alimentos de la
+   misma comida, para que una sustitución que iguala el macro cuadre también en
+   calorías.
+
+   Orden de víctimas: primero las grasas, después los hidratos. Las grasas van
+   primero porque el exceso de un sustituto suele venir justo de ahí (cambiar
+   pollo por salmón son 13 g de grasa extra), así que quitar aceite es además
+   lo que haría cualquiera. **La proteína no se toca nunca**: es el macro que la
+   sustitución está igualando, y bajarla haría inútil todo el ejercicio. La
+   verdura tampoco: aporta demasiado poco como para mover la aguja y haría
+   falta quitar cantidades absurdas.
+
+   Devuelve los ajustes y el `residuo` que no se ha podido compensar (porque no
+   quedaba de qué quitar). El residuo se muestra: una compensación a medias hay
+   que decirla, no esconderla. */
+function compensarKcal(delta, mealEntries, planFoods, excluirKey) {
+  const ajustes = [];
+  let resto = delta;
+  const candidatos = ["grasa", "hidrato"]
+    .flatMap((rol) =>
+      mealEntries.filter((e) => e.planKey !== excluirKey && (planFoods[e.foodId] || {}).role === rol)
+    );
+
+  for (const e of candidatos) {
+    if (Math.abs(resto) <= MARGEN_KCAL) break;
+    const f = planFoods[e.foodId];
+    if (!f || !f.kcal) continue;
+    const porUnidad = f.unit === "ud" ? f.kcal : f.kcal / 100;
+    const paso = f.unit === "ud" ? 1 : 5;
+    /* Cuánto se puede recortar como máximo. Las grasas admiten irse a cero:
+       si el sustituto ya trae grasa (salmón por pollo), quitar el aceite es
+       justo lo que haría cualquiera. **Los hidratos solo hasta la mitad**: son
+       la base energética de la comida y vaciarlos cuadra las calorías
+       destrozando el reparto de macros. Sin este tope, meter salmón dejaba el
+       arroz en 0 g y los hidratos del día caían de 176 a 141 g. Si con esto no
+       se llega, la alternativa no se ofrece: mejor eso que un cambio que
+       cuadra en el papel y rompe la comida. */
+    const minimo = f.role === "hidrato" ? Math.round(e.qty / 2 / paso) * paso : 0;
+    const bruto = resto / porUnidad;
+    let nueva = e.qty - bruto;
+    nueva = Math.round(nueva / paso) * paso;
+    if (nueva < minimo) nueva = minimo;
+    if (nueva === e.qty) continue;
+    const recuperadas = Math.round((e.qty - nueva) * porUnidad);
+    resto -= recuperadas;
+    ajustes.push({ planKey: e.planKey, food: e.foodId, name: f.name, unit: f.unit, de: e.qty, a: nueva, recuperadas });
+  }
+  return { ajustes, residuo: Math.round(resto) };
 }
 
 /* `items` se comen todos; `choose` = se elige UNA opción del grupo. Las
@@ -7774,13 +7839,69 @@ function DailyFoodSummary({ consumed, target }) {
 /* Alternativas a una línea del plan, con la cantidad ya ajustada para cuadrar
    el macro que aporta. Muestra el macro que de verdad se consigue y el desvío
    cuando el redondeo no permite clavarlo (típico de lo que va por unidades). */
-function SwapFoodSheet({ entry, planFoods, onPick, onRestore, onClose }) {
+function SwapFoodSheet({ entry, mealEntries = [], planFoods, onPick, onRestore, onClose }) {
   const base = planFoods[entry.foodId];
   const alts = useMemo(
     () => (base ? equivalenciasPara(entry.foodId, entry.qty, planFoods) : []),
     [entry.foodId, entry.qty, planFoods]
   );
   const ETIQ = { p: "proteína", c: "hidratos", g: "grasa", kcal: "kcal" };
+  const macroEtiq = alts.length ? ETIQ[alts[0].macro] || "aportación" : "aportación";
+
+  /* Dos bloques: las que cuadran solas y las que necesitan compensar su exceso
+     con otro alimento de la comida. La compensación se calcula ANTES de
+     mostrarla, para que el usuario vea el ajuste completo y no acepte a
+     ciegas. */
+  const { directas, conAjuste } = useMemo(() => {
+    const directas = [];
+    const conAjuste = [];
+    for (const a of alts) {
+      if (a.cuadra) {
+        directas.push(a);
+        continue;
+      }
+      if (Math.abs(a.desvio) > MARGEN_MACRO) continue; // no iguala el macro: no sirve
+      const comp = compensarKcal(a.deltaKcal, mealEntries, planFoods, entry.planKey);
+      /* Sin nada que ajustar, o con un residuo que sigue fuera de margen, la
+         alternativa no cuadra ni compensando: fuera. Mejor no ofrecerla que
+         ofrecerla descuadrada. */
+      if (!comp.ajustes.length || Math.abs(comp.residuo) > MARGEN_KCAL) continue;
+      conAjuste.push({ ...a, comp });
+    }
+    return { directas, conAjuste };
+  }, [alts, mealEntries, planFoods, entry.planKey]);
+
+  const fila = (a, ajuste) => (
+    <button
+      key={a.id}
+      onClick={() =>
+        onPick([
+          { planKey: entry.planKey, sub: { food: a.id, qty: a.qty } },
+          ...(ajuste ? ajuste.ajustes.map((x) => ({ planKey: x.planKey, sub: { food: x.food, qty: x.a } })) : []),
+        ])
+      }
+      className="flex items-center"
+      style={{ width: "100%", gap: 11, padding: "12px 2px", borderTop: `1px solid ${C.line}`, background: "none", border: "none", borderTopStyle: "solid", cursor: "pointer", textAlign: "left", fontFamily: FONT }}
+    >
+      <span style={{ fontSize: 19, flexShrink: 0 }}>{a.emoji}</span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ color: C.chalk, fontSize: 14, fontWeight: 600 }}>{a.name}</div>
+        <div style={{ color: C.dim, fontSize: 11.5, marginTop: 2, fontVariantNumeric: "tabular-nums" }}>
+          {a.kcal} kcal · {a.logrado} {a.macro === "kcal" ? "kcal" : `g de ${ETIQ[a.macro]}`}
+        </div>
+        {ajuste && (
+          <div style={{ color: C.progAccent, fontSize: 11.5, marginTop: 3, lineHeight: 1.45 }}>
+            {ajuste.ajustes
+              .map((x) => `${x.name.toLowerCase()} ${x.de} → ${x.a}${x.unit === "ud" ? " ud" : " g"}`)
+              .join(" · ")}
+          </div>
+        )}
+      </div>
+      <div style={{ color: C.dietAccent, fontSize: 16, fontWeight: 800, flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>
+        {a.qtyLabel}
+      </div>
+    </button>
+  );
 
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, background: C.scrim, zIndex: 80, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
@@ -7795,8 +7916,8 @@ function SwapFoodSheet({ entry, planFoods, onPick, onRestore, onClose }) {
           {entry.qtyLabel} · {entry.kcal} kcal · {entry.protein} g de proteína
         </p>
         <p style={{ color: C.dim, fontSize: 12, lineHeight: 1.5, margin: "0 0 16px" }}>
-          Las cantidades ya están ajustadas para darte{" "}
-          {alts.length ? `la misma ${ETIQ[alts[0].macro] || "aportación"}` : "lo mismo"}. Solo para hoy.
+          Cantidades ajustadas para darte la misma {macroEtiq} sin pasarte de{" "}
+          {MARGEN_KCAL} kcal. Solo para hoy.
         </p>
 
         {entry.sustituido && (
@@ -7805,42 +7926,30 @@ function SwapFoodSheet({ entry, planFoods, onPick, onRestore, onClose }) {
           </div>
         )}
 
-        {!alts.length ? (
-          <p style={{ color: C.muted, fontSize: 14 }}>No hay alternativas para este alimento.</p>
+        {!directas.length && !conAjuste.length ? (
+          <p style={{ color: C.muted, fontSize: 14, lineHeight: 1.5 }}>
+            No hay ninguna alternativa que cuadre la {macroEtiq} y las calorías de este
+            alimento.
+          </p>
         ) : (
-          alts.map((a) => {
-            const lejos = Math.abs(a.desvio) > 0.06;
-            return (
-              <button
-                key={a.id}
-                onClick={() => onPick({ food: a.id, qty: a.qty })}
-                className="flex items-center"
-                style={{ width: "100%", gap: 11, padding: "12px 2px", borderTop: `1px solid ${C.line}`, background: "none", border: "none", borderTopStyle: "solid", cursor: "pointer", textAlign: "left", fontFamily: FONT }}
-              >
-                <span style={{ fontSize: 19, flexShrink: 0 }}>{a.emoji}</span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ color: C.chalk, fontSize: 14, fontWeight: 600 }}>{a.name}</div>
-                  <div style={{ color: C.dim, fontSize: 11.5, marginTop: 2, fontVariantNumeric: "tabular-nums" }}>
-                    {a.kcal} kcal
-                    {a.deltaKcal !== 0 && (
-                      <span style={{ color: Math.abs(a.deltaKcal) > 60 ? C.progAccent : C.dim }}>
-                        {" "}({a.deltaKcal > 0 ? "+" : ""}{a.deltaKcal})
-                      </span>
-                    )}
-                    {" · "}{a.logrado} {a.macro === "kcal" ? "kcal" : `g de ${ETIQ[a.macro]}`}
-                    {lejos && (
-                      <span style={{ color: C.progAccent }}>
-                        {" "}· {a.desvio > 0 ? "+" : ""}{Math.round(a.desvio * 100)}%
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <div style={{ color: C.dietAccent, fontSize: 16, fontWeight: 800, flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>
-                  {a.qtyLabel}
-                </div>
-              </button>
-            );
-          })
+          <>
+            {directas.length > 0 && (
+              <>
+                <Label style={{ marginBottom: 2 }}>Cuadran solas</Label>
+                {directas.map((a) => fila(a, null))}
+              </>
+            )}
+            {conAjuste.length > 0 && (
+              <>
+                <Label style={{ margin: "22px 0 2px" }}>Cuadran ajustando la comida</Label>
+                <p style={{ color: C.dim, fontSize: 11.5, lineHeight: 1.45, margin: "0 0 2px" }}>
+                  Traen calorías de más, así que se recorta otro alimento de esta comida.
+                  El ajuste va indicado en cada una.
+                </p>
+                {conAjuste.map((a) => fila(a, a.comp))}
+              </>
+            )}
+          </>
         )}
       </div>
     </div>
@@ -8196,13 +8305,20 @@ function MealCard({
       {swapping && (
         <SwapFoodSheet
           entry={swapping}
+          mealEntries={planEntries}
           planFoods={planFoods}
-          onPick={(sub) => {
-            onSwapFood(swapping.planKey, sub);
+          onPick={(cambios) => {
+            onSwapFood(cambios);
             setSwapping(null);
           }}
           onRestore={() => {
-            onSwapFood(swapping.planKey, null);
+            /* Deshacer quita la sustitución Y los ajustes que la compensaban:
+               si se dejaran, el aceite y el arroz se quedarían recortados por
+               un cambio que ya no existe. */
+            onSwapFood([
+              { planKey: swapping.planKey, sub: null },
+              ...planEntries.filter((e) => e.planKey !== swapping.planKey && e.sustituido).map((e) => ({ planKey: e.planKey, sub: null })),
+            ]);
             setSwapping(null);
           }}
           onClose={() => setSwapping(null)}
@@ -8304,11 +8420,13 @@ function FoodDiary({
   /* Sustituir una línea. Hay que resincronizar por lo mismo que `pickChoice`:
      si ya estaba marcada, el diario conserva los valores del alimento viejo
      bajo una fila que ya muestra el nuevo. */
-  const aplicarSub = (planKey, sub) => {
-    onSetPlanSub(selected, planKey, sub);
+  const aplicarSub = (cambios) => {
+    onSetPlanSub(selected, cambios);
     const next = { ...subs };
-    if (sub) next[planKey] = sub;
-    else delete next[planKey];
+    for (const { planKey, sub } of cambios) {
+      if (sub) next[planKey] = sub;
+      else delete next[planKey];
+    }
     resyncLoggedPlan(choices, templateId, next);
   };
 
@@ -8951,11 +9069,17 @@ export default function App() {
   /* Sustituir un alimento del plan por otro equivalente, en una fecha. Se
      guarda por fecha porque lo normal es puntual ("hoy no tengo pollo"), igual
      que las elecciones de los grupos. Pasar null deshace la sustitución. */
-  const setPlanSub = useCallback((dateISO, planKey, sub) => {
+  /* Recibe una LISTA de cambios porque una sustitución puede tocar varias
+     líneas a la vez: el alimento nuevo más los que compensan sus calorías. Si
+     se aplicaran de uno en uno, cada llamada partiría del estado anterior y
+     solo sobreviviría el último. */
+  const setPlanSub = useCallback((dateISO, cambios) => {
     setPlan((prev) => {
       const delDia = { ...((prev.subs || {})[dateISO] || {}) };
-      if (sub) delDia[planKey] = sub;
-      else delete delDia[planKey];
+      for (const { planKey, sub } of cambios) {
+        if (sub) delDia[planKey] = sub;
+        else delete delDia[planKey];
+      }
       const next = { ...prev, subs: { ...(prev.subs || {}), [dateISO]: delDia } };
       saveKey(K_PLAN, next);
       return next;

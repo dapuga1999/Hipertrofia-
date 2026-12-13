@@ -323,6 +323,34 @@ cuando no tienes un alimento en casa.
   un martes no significa quererlo toda la semana. Mantienen el `planKey`, y por
   eso `resyncLoggedPlan` arregla sola una línea que ya estuviera marcada
   (verificado: con el día entero marcado, sustituir recalculó el consumido).
+- **Las calorías se cumplen a rajatabla, no solo el macro** (lo pidió el
+  usuario el 13/12/2026 al ver que el salmón igualaba la proteína con +228
+  kcal). Una alternativa solo se ofrece si iguala el macro dentro de
+  `MARGEN_MACRO` (6%) **y** las calorías dentro de `MARGEN_KCAL` (±50, elegido
+  por el usuario: el redondeo a 5 g ya mete algo de error por sí solo).
+- La hoja tiene DOS bloques: "Cuadran solas" y "Cuadran ajustando la comida".
+  Las segundas traen calorías de más y `compensarKcal` las devuelve recortando
+  otro alimento de la MISMA comida. El ajuste se calcula y se muestra **antes**
+  de aceptar, nunca a ciegas, y aceptar aplica varias sustituciones de golpe.
+- `compensarKcal` recorta **primero grasas y después hidratos**. Las grasas
+  primero porque el exceso del sustituto suele venir de ahí (pollo → salmón son
+  13 g de grasa) y quitar aceite es lo que haría cualquiera. **La proteína no se
+  toca nunca**: es el macro que se está igualando. La verdura tampoco: aporta
+  demasiado poco y habría que quitar cantidades absurdas.
+- **Tope de recorte: las grasas pueden irse a cero, los hidratos solo a la
+  mitad.** Sin ese tope, meter salmón dejaba el arroz en 0 g y los hidratos del
+  día caían de 176 a 141 g: cuadraba las calorías destrozando el reparto. Con
+  el tope, el salmón simplemente no se ofrece, que es la respuesta correcta —
+  mejor no ofrecerlo que ofrecer un cambio que cuadra en el papel y rompe la
+  comida. Si el residuo tras compensar sigue fuera de `MARGEN_KCAL`, fuera.
+- `setPlanSub` recibe una **lista** de cambios, no uno: una sustitución toca el
+  alimento nuevo más los que compensan sus calorías, y aplicándolos de uno en
+  uno cada llamada partiría del estado anterior y solo sobreviviría el último.
+- "Volver al alimento del plan" quita la sustitución **y los ajustes que la
+  compensaban**: si se dejaran, el aceite y el arroz se quedarían recortados por
+  un cambio que ya no existe.
+- Verificado en navegador con el día entero marcado: cambiar pollo por ternera
+  deja el día en −14 kcal sobre el objetivo y la proteína en 134 de 135 g.
 - **DOS totales, y la diferencia es el punto**: `planTotals` lleva las
   sustituciones aplicadas y es lo que se muestra en "Plan del día";
   `planTotalsBase` va sin ellas y es el que hace de **objetivo**. Si el objetivo
