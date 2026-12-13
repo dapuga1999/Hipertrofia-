@@ -393,6 +393,25 @@ templates}`) y, mientras no lo tenga, se usan las constantes.
 - Verificado: con un plan importado en otro perfil, el del usuario sigue con
   sus alimentos y sus 1.808 kcal, y el botón ⇄ de alternativas funciona sobre
   los alimentos del plan nuevo.
+- **El plan trae su propio `week`** (array de 7 ids, índice 0 = lunes), y
+  `planTemplateIdFor` lo usa antes que la convención entreno/descanso. Hace
+  falta porque no todos los planes son de dos plantillas: el de Tania son
+  SIETE días distintos, uno por día de la semana.
+- **Un alimento del plan puede ser un PLATO**, con `ingredientes` (lista de
+  `{name, qty}`) y `receta`. `PlanRow` los despliega al tocar el nombre, que es
+  como la persona los tiene en su PDF, y a un plato no se le ofrece el botón ⇄:
+  no tiene sentido cambiar unas berenjenas rellenas por 200 g de pollo.
+- **`MEALS` es fijo pero `mealsDelPlan(templateId)` manda.** Un plan importado
+  puede traer otras comidas —el de Tania añade "Almuerzo" a media mañana— y con
+  la lista fija esas comidas no se pintaban: la persona veía un día incompleto
+  y los totales no cuadraban con lo que tenía delante. Devuelve las del plan y
+  detrás las estándar que falten, para que lo registrado fuera del plan tenga
+  dónde caer.
+- **`dietaPropia` TIENE que estar en las dependencias del memo de
+  `planFoods`.** Sin ella, justo después de importar un plan el memo se quedaba
+  con el catálogo anterior: solo resolvía los alimentos cuyo id coincidía por
+  casualidad entre los dos planes y el día entero sumaba 160 kcal, las de un
+  aguacate. Lo mismo vale para `comidas`.
 - **Cómo se crea un archivo de plan hoy:** lo genera Claude a partir del PDF o
   la foto que pase el usuario, con la forma `{app:"pryme-plan", formato:1,
   foods, templates}`. La app no puede leer un PDF por su cuenta: eso necesita

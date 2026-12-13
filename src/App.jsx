@@ -2689,6 +2689,19 @@ function splitIntoMeals(day, mealCount) {
    ========================================================================== */
 const MEALS = ["Desayuno", "Comida", "Merienda", "Cena"];
 
+/* Las comidas que de verdad tiene el plan vigente, en su orden. Un plan
+   importado puede traer otras —el de Tania añade "Almuerzo" a media mañana—
+   y con la lista fija esas comidas no se pintaban: la persona veía un día
+   incompleto y los totales no cuadraban con lo que tenía delante. */
+function mealsDelPlan(templateId) {
+  const tpl = dietTemplates()[templateId];
+  if (!tpl || !Array.isArray(tpl.meals)) return MEALS;
+  const propias = tpl.meals.map((m) => m.meal);
+  // Las del plan primero, y detrás las estándar que no estuvieran, para que
+  // lo que se registre fuera del plan siga teniendo dónde caer.
+  return [...propias, ...MEALS.filter((m) => !propias.includes(m))];
+}
+
 /* ============================================================================
    PLAN DE ALIMENTACIÓN SEMANAL
    ----------------------------------------------------------------------------
@@ -2828,7 +2841,9 @@ function validarDieta(obj) {
       }
     }
   }
-  return { foods, templates };
+  const out = { foods, templates };
+  if (Array.isArray(obj.week) && obj.week.length === 7) out.week = obj.week;
+  return out;
 }
 
 /* Qué macro se iguala en cada rol. */
@@ -3092,10 +3107,20 @@ function planTemplateIdFor(dateISO, schedule, planOverrides) {
   const ids = Object.keys(tpls);
   const forced = planOverrides && planOverrides[dateISO];
   if (forced && tpls[forced]) return forced;
+
+  /* Un plan puede traer su propio reparto semanal (`week`, índice 0 = lunes).
+     Hace falta porque no todos los planes son "entreno / descanso": el de
+     Tania son SIETE días distintos, uno por día de la semana, y sin esto la
+     app le habría enseñado siempre el mismo. */
+  const week = DIETA_PROPIA && DIETA_PROPIA.week;
+  if (Array.isArray(week) && week.length === 7) {
+    const dow = (fromISO(dateISO).getDay() + 6) % 7;
+    if (week[dow] && tpls[week[dow]]) return week[dow];
+  }
+
+  /* La convención por defecto es "entreno"/"descanso", derivada del calendario
+     de entrenamiento. */
   const entrena = !!dayIdFor(dateISO, schedule);
-  /* La convención es "entreno" y "descanso", pero un plan importado puede
-     traer otros ids, o uno solo si la persona come igual todos los días. Sin
-     este respaldo, la pestaña Dieta se quedaba en blanco con un plan así. */
   if (tpls.entreno && tpls.descanso) return entrena ? "entreno" : "descanso";
   return ids[entrena ? 0 : Math.min(1, ids.length - 1)] || ids[0];
 }
@@ -3105,6 +3130,7 @@ function planTemplateIdFor(dateISO, schedule, planOverrides) {
    resolver en otro móvil. */
 async function exportarPlan() {
   const datos = { app: "pryme-plan", formato: 1, foods: dietFoods(), templates: dietTemplates() };
+  if (DIETA_PROPIA && DIETA_PROPIA.week) datos.week = DIETA_PROPIA.week;
   const nombre = `pryme-plan-${new Date().toISOString().slice(0, 10)}.json`;
   const blob = new Blob([JSON.stringify(datos, null, 1)], { type: "application/json" });
   const file = new File([blob], nombre, { type: "application/json" });
@@ -3161,6 +3187,12 @@ function planEntry(planKey, item, planFoods) {
        recalcular equivalencias: sin esto, las líneas de huevo o yogur se
        quedaban sin alternativas porque el objetivo salía a cero. */
     qty: item.qty,
+    /* Un "alimento" del plan puede ser un PLATO: lleva sus ingredientes con
+       cantidades y, a veces, la receta. La fila los despliega al tocarla, que
+       es como la persona los tiene en su PDF. */
+    ingredientes: f.ingredientes || null,
+    receta: f.receta || null,
+    role: f.role,
     grams: isUnit ? 0 : Math.round(item.qty),
     qtyLabel: isUnit ? `${item.qty} ud` : `${Math.round(item.qty)} g`,
     kcal: Math.round(f.kcal * factor),
@@ -8733,10 +8765,15 @@ function SwapFoodSheet({ entry, mealEntries = [], planFoods, onPick, onRestore, 
 }
 
 function PlanRow({ entry, checked, onToggle, onEditFood, onSwapFood }) {
+  const [abierto, setAbierto] = useState(false);
+  /* Un plato trae sus ingredientes dentro; un alimento suelto, no. */
+  const esPlato = !!(entry.ingredientes && entry.ingredientes.length);
+
   return (
+    <div style={{ borderTop: `1px solid ${C.line}`, opacity: checked ? 0.55 : 1 }}>
     <div
       className="flex items-center"
-      style={{ gap: 10, padding: "9px 0", borderTop: `1px solid ${C.line}`, opacity: checked ? 0.55 : 1 }}
+      style={{ gap: 10, padding: "9px 0" }}
     >
       <button
         onClick={onToggle}
@@ -8762,7 +8799,10 @@ function PlanRow({ entry, checked, onToggle, onEditFood, onSwapFood }) {
         )}
       </button>
       <span style={{ fontSize: 17, flexShrink: 0 }}>{entry.emoji}</span>
-      <div style={{ flex: 1, minWidth: 0 }}>
+      <div
+        style={{ flex: 1, minWidth: 0, cursor: esPlato ? "pointer" : "default" }}
+        onClick={() => esPlato && setAbierto((x) => !x)}
+      >
         <div
           style={{
             color: C.chalk,
@@ -8777,11 +8817,14 @@ function PlanRow({ entry, checked, onToggle, onEditFood, onSwapFood }) {
           {entry.name}
         </div>
         <div style={{ color: C.dim, fontSize: 11, marginTop: 1, fontVariantNumeric: "tabular-nums" }}>
-          {entry.qtyLabel} · {entry.kcal} kcal
+          {esPlato ? `${entry.kcal} kcal` : `${entry.qtyLabel} · ${entry.kcal} kcal`}
           {entry.source !== "etiqueta" && <span style={{ opacity: 0.8 }}> · sin etiqueta</span>}
+          {esPlato && (
+            <span style={{ color: C.dietAccent }}> · {abierto ? "ocultar" : "ver receta"}</span>
+          )}
         </div>
       </div>
-      {onSwapFood && (
+      {onSwapFood && !esPlato && (
         <button
           onClick={onSwapFood}
           aria-label={`Cambiar ${entry.name} por una alternativa equivalente`}
@@ -8797,6 +8840,25 @@ function PlanRow({ entry, checked, onToggle, onEditFood, onSwapFood }) {
       >
         ✎
       </button>
+    </div>
+
+    {esPlato && abierto && (
+      <div style={{ padding: "2px 0 12px 36px" }}>
+        {entry.ingredientes.map((ing, i) => (
+          <div key={i} className="flex items-center justify-between" style={{ gap: 10, padding: "3px 0" }}>
+            <span style={{ color: C.muted, fontSize: 12.5, minWidth: 0 }}>{ing.name}</span>
+            <span style={{ color: C.dim, fontSize: 12, flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>
+              {ing.qty}
+            </span>
+          </div>
+        ))}
+        {entry.receta && (
+          <p style={{ color: C.dim, fontSize: 12, lineHeight: 1.55, margin: "9px 0 0", whiteSpace: "pre-line" }}>
+            {entry.receta}
+          </p>
+        )}
+      </div>
+    )}
     </div>
   );
 }
@@ -9134,13 +9196,23 @@ function FoodDiary({
   const targets = nutrition.profile ? computeNutritionTargets(nutrition.profile, nutrition.adjustment) : null;
   const dayTarget = targets ? (dayId ? targets.training : targets.rest) : null;
 
-  const planFoods = useMemo(() => mergePlanFoods(planFoodOverrides), [planFoodOverrides]);
+  /* `dietaPropia` TIENE que estar en las dependencias: `mergePlanFoods` lee el
+     catálogo del perfil, y sin ella el memo se quedaba con el catálogo
+     anterior justo después de importar un plan. Solo resolvía los alimentos
+     cuyo id coincidía por casualidad entre los dos planes, y el día entero
+     sumaba las calorías de uno. */
+  const planFoods = useMemo(() => mergePlanFoods(planFoodOverrides), [planFoodOverrides, dietaPropia]);
   /* Con el plan apagado no hay plantilla: las comidas salen vacías y se llenan
      con el buscador, igual que lo que hoy es "fuera del plan". */
   const planRef = useRef(null);
   const [avisoPlan, setAvisoPlan] = useState(null);
   const planActivo = plan.activo !== false;
   const templateId = planTemplateIdFor(selected, schedule, plan.overrides);
+  /* Después de `planActivo` y `templateId`, que es de lo que depende. */
+  const comidas = useMemo(
+    () => (planActivo ? mealsDelPlan(templateId) : MEALS),
+    [planActivo, templateId, dietaPropia]
+  );
   const template = planActivo ? dietTemplates()[templateId] : null;
   const choices = plan.choices?.[selected] || plan.lastChoices || {};
   /* Las sustituciones son SIEMPRE del día concreto: no se arrastran como las
@@ -9182,7 +9254,7 @@ function FoodDiary({
      con los nuevos (las opciones de un grupo comparten `planKey`). Esto
      resincroniza el diario con el plan que queda vigente. */
   const resyncLoggedPlan = (nextChoices, nextTemplateId, nextSubs = subs) => {
-    MEALS.forEach((meal) => {
+    comidas.forEach((meal) => {
       const { entries } = planActivo
         ? planMealPlan(nextTemplateId, meal, nextChoices, planFoods, nextSubs)
         : { entries: [] };
@@ -9330,7 +9402,7 @@ function FoodDiary({
       )}
 
       <DailyFoodSummary consumed={consumed} target={effectiveTarget} />
-      {MEALS.map((meal) => {
+      {comidas.map((meal) => {
         const { entries, groups } = planActivo
           ? planMealPlan(templateId, meal, choices, planFoods, subs)
           : { entries: [], groups: [] };
