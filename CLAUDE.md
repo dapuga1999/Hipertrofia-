@@ -514,10 +514,13 @@ reparto anterior.
   al fallo (espalda apoyada, y si no sale la repetición la barra baja sola),
   así que el RIR conservador del rumano no tenía sentido aquí.
 - **`hip-thrust` tiene `muscleGroup: "Pierna"`, no "Glúteo", a propósito.**
-  El calentamiento se dispara en cada cambio de grupo dentro del día, y
-  `WARMUP` no tiene clave "Glúteo": con el grupo original el Día 3 sacaba
-  tres tarjetas de calentamiento (Pierna → Glúteo → Pierna) y la del medio
-  salía vacía. Todo el día de pierna usa "Pierna", incluida `hip-abduction`,
+  El calentamiento sale en la primera aparición de cada grupo dentro del día,
+  así que con grupos finos el Día 3 sacaba tres tarjetas (Pierna → Glúteo →
+  Pierna) en vez de una. **Corrección del 13/12/2026: `WARMUP` SÍ tiene hoy
+  claves "Glúteo", "Cuádriceps" e "Isquiotibiales", con contenido**, así que
+  ya no salen vacías — se añadieron después de escribir esta nota. Lo que
+  sigue siendo cierto es que varios grupos finos en un día sacan varias
+  tarjetas; de ahí que el día de pierna use "Pierna" en todo. Todo el día de pierna usa "Pierna", incluida `hip-abduction`,
   que también es un ejercicio de glúteo. Si añades otro ejercicio de glúteo
   o de isquio a ese día, ponle "Pierna" o añade la clave a `WARMUP`.
 - `seated-leg-curl` tenía el mismo problema que `hip-thrust`: venía del
@@ -576,6 +579,63 @@ reparto anterior.
   entraron `dips-chest`, `incline-barbell-press`, `t-bar-row` y
   `skull-crusher`. Un desajuste aquí no rompe nada visible, solo deja el
   selector mintiendo.
+
+## Generador de rutinas (13/12/2026)
+
+Motor de **reglas, no IA**, y a propósito: funciona sin conexión, da siempre lo
+mismo para las mismas respuestas y no puede inventarse un ejercicio que no esté
+en el catálogo ni en el gimnasio de la persona. `generarRutina` devuelve
+`{days, week}`, la forma de `K_ROUTINE`. **Nunca escribe sobre `DAYS`.**
+
+- `EX_TAGS` (ver arriba) es la base: sin músculo objetivo fino no hay énfasis.
+- `volumenSemanal` **redistribuye, no acumula**: el énfasis suma un 50% al
+  músculo elegido y resta un 25% a los grandes que no lo son. Si solo sumara,
+  pedir énfasis en glúteo haría la rutina más larga en vez de mejor enfocada.
+- `PLANTILLAS_DIAS` son repartos estándar escritos a mano (empuje/tirón/pierna,
+  torso/pierna), no una fórmula: lo que importa es que cada músculo caiga 1-2
+  veces por semana y no se junten dos días del mismo sitio.
+- **Los secundarios descuentan volumen.** Tres remos ya dan trabajo de espalda
+  alta; sin descontarlo, el generador añadía encima tres ejercicios más de
+  espalda alta y salían días de 36 series y semanas de 117, cuando la rutina
+  del propio usuario tiene 98 en cinco días. Un ejercicio descuenta sus series
+  del objetivo principal y la mitad del secundario.
+- **Dos pasadas**: primero un ejercicio a cada músculo del día, después se
+  reparte lo que falte. Sin esto, `MAX_EJERCICIOS_DIA` se comía siempre al
+  último músculo de la lista y los días de espalda salían sin un solo curl.
+- **Los compuestos van primero solo en los músculos grandes.** En hombro
+  lateral, bíceps, tríceps, gemelo o core el ejercicio principal ES el
+  aislamiento: con la regla general, el remo al mentón abría todos los días de
+  hombro por delante de las elevaciones laterales.
+- **Máximo dos compuestos por músculo y día.** Si no, el día de isquios salía
+  con peso muerto convencional, rumano con barra y rumano con mancuernas: el
+  mismo movimiento tres veces.
+- Un ejercicio no se repite dos veces en el mismo día (`enEsteDia`) ni más de
+  dos veces en la semana (`usados`). El primer caso pasaba de verdad: un
+  músculo lo elegía como principal y otro del mismo día lo repescaba por su
+  objetivo secundario.
+- El título del día sale de los músculos que **de verdad** acabaron en él, no
+  de la plantilla: si el material disponible dejó alguno sin ejercicios, el
+  nombre mentiría.
+- **Pendiente: el cuestionario y el enganche.** El motor está probado pero
+  todavía no lo llama nadie desde la interfaz.
+
+### Lo que la revisión de las rutinas generadas destapó
+
+Generar rutinas y leerlas encontró errores que ni compilar ni los tests
+pillaban. Si se toca el generador, hay que volver a leer rutinas de verdad:
+
+- **Press francés, pressdown y extensión sobre la cabeza estaban etiquetados
+  como BÍCEPS.** El patrón `braquial \(` casaba con "Tríceps braquial (porción
+  larga)" antes que el patrón de tríceps. Se vio porque aparecían tríceps en un
+  día de espalda y bíceps.
+- De ahí salió la **verificación cruzada contra `muscleGroup`**, que es la que
+  había que hacer desde el principio: si un ejercicio tiene `muscleGroup:
+  "Tríceps"` y objetivo `biceps`, algo está mal. Reveló 8 desajustes, 3 de
+  ellos errores reales (los tríceps y la elevación de piernas colgado, que
+  salía como antebrazo por los flexores del agarre).
+- Los otros 5 eran intencionados: step-up y sentadilla sumo clasificados por
+  evidencia en contra del grupo del catálogo, el pullover (que trabaja los
+  dos), y "Gemelos", que usa "Pierna" por el calentamiento.
 
 ## Lógica de progresión
 

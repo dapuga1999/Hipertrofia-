@@ -3385,7 +3385,7 @@ const EX_TAGS = {
   "dumbbell-bench-press": ["pecho", null, "compuesto", "mancuerna"],
   "dumbbell-curl": ["biceps", null, "aislamiento", "mancuerna"],
   "dumbbell-lunge": ["cuadriceps", "gluteo", "compuesto", "mancuerna"],
-  "dumbbell-pullover": ["dorsal", null, "compuesto", "mancuerna"],
+  "dumbbell-pullover": ["pecho", "dorsal", "compuesto", "mancuerna"],
   "dumbbell-romanian-deadlift": ["isquios", "gluteo", "compuesto", "mancuerna"],
   "face-pull": ["hombro-posterior", null, "aislamiento", "polea"],
   "farmers-walk": ["antebrazo", null, "compuesto", "mancuerna"],
@@ -3396,7 +3396,7 @@ const EX_TAGS = {
   "good-morning": ["isquios", "lumbar", "aislamiento", "barra"],
   "hack-squat": ["cuadriceps", "gluteo", "compuesto", "maquina"],
   "hammer-curl": ["antebrazo", null, "aislamiento", "mancuerna"],
-  "hanging-leg-raise": ["antebrazo", null, "aislamiento", "corporal"],
+  "hanging-leg-raise": ["core", null, "aislamiento", "corporal"],
   "hip-abduction": ["gluteo", null, "aislamiento", "maquina"],
   "hip-thrust": ["gluteo", null, "compuesto", "barra"],
   "incline-barbell-press": ["pecho-superior", "pecho", "compuesto", "barra"],
@@ -3414,7 +3414,7 @@ const EX_TAGS = {
   "machine-triceps-dip": ["triceps", null, "compuesto", "maquina"],
   "nordic-curl": ["isquios", null, "aislamiento", "corporal"],
   "overhead-press": ["hombro-frontal", null, "compuesto", "barra"],
-  "overhead-triceps-extension": ["biceps", null, "aislamiento", "polea"],
+  "overhead-triceps-extension": ["triceps", null, "aislamiento", "polea"],
   "pec-deck": ["pecho", null, "aislamiento", "maquina"],
   "plank": ["core", null, "aislamiento", "corporal"],
   "preacher-curl": ["biceps", null, "aislamiento", "barra"],
@@ -3433,17 +3433,17 @@ const EX_TAGS = {
   "side-plank": ["core", null, "aislamiento", "corporal"],
   "single-arm-dumbbell-row": ["dorsal", "espalda-alta", "compuesto", "mancuerna"],
   "single-leg-dumbbell-calf-raise": ["gemelo", null, "aislamiento", "mancuerna"],
-  "skull-crusher": ["biceps", null, "compuesto", "barra"],
+  "skull-crusher": ["triceps", null, "aislamiento", "barra"],
   "smith-machine-press": ["pecho", null, "compuesto", "maquina"],
   "spider-curl": ["biceps", null, "aislamiento", "mancuerna"],
   "standing-calf-raise-machine": ["gemelo", null, "aislamiento", "maquina"],
   "step-up": ["gluteo", "cuadriceps", "aislamiento", "mancuerna"],
   "stiff-leg-deadlift": ["isquios", "gluteo", "compuesto", "barra"],
   "straight-arm-pulldown": ["dorsal", null, "compuesto", "polea"],
-  "sumo-squat": ["cuadriceps", "aductor", "compuesto", "mancuerna"],
+  "sumo-squat": ["gluteo", "aductor", "compuesto", "mancuerna"],
   "t-bar-row": ["dorsal", "espalda-alta", "compuesto", "maquina"],
   "triceps-kickback": ["triceps", null, "aislamiento", "mancuerna"],
-  "triceps-pressdown": ["biceps", null, "compuesto", "polea"],
+  "triceps-pressdown": ["triceps", null, "aislamiento", "polea"],
   "unilateral-cable-row": ["dorsal", "espalda-alta", "compuesto", "polea"],
   "unilateral-lat-pulldown": ["dorsal", null, "compuesto", "polea"],
   "unilateral-machine-row": ["dorsal", "espalda-alta", "compuesto", "maquina"],
@@ -3471,6 +3471,264 @@ const tagsDe = (id) => {
   const t = EX_TAGS[id];
   return t ? { target: t[0], target2: t[1], kind: t[2], equip: t[3] } : null;
 };
+
+/* ----------------------------------------------------------------------------
+   GENERADOR DE RUTINAS
+
+   Motor de REGLAS, no IA, y a propósito: funciona sin conexión, da siempre el
+   mismo resultado para las mismas respuestas y no puede inventarse un
+   ejercicio que no esté en el catálogo ni en el gimnasio de la persona.
+
+   Nunca escribe sobre `DAYS`: produce una rutina de perfil (`K_ROUTINE`).
+   -------------------------------------------------------------------------- */
+
+/* Series semanales por músculo. Los "grandes" aguantan y necesitan más
+   volumen que los pequeños, que además reciben trabajo indirecto de todos los
+   compuestos. */
+const MUSCULOS_GRANDES = ["pecho", "dorsal", "cuadriceps", "isquios", "gluteo"];
+/* Tope de ejercicios por sesión. Más de ocho y la sesión se va de hora y
+   cuarto, que es justo lo que nadie sostiene. */
+const MAX_EJERCICIOS_DIA = 8;
+const VOLUMEN = {
+  principiante: { grande: 10, pequeno: 6 },
+  intermedio: { grande: 14, pequeno: 9 },
+  avanzado: { grande: 18, pequeno: 11 },
+};
+
+/* Qué músculos toca cada día según los días disponibles. No es una fórmula:
+   son repartos estándar (empuje/tirón/pierna, torso/pierna) escritos a mano
+   porque lo que importa es que cada músculo caiga 1-2 veces por semana y que
+   no se junten dos días seguidos del mismo sitio. */
+const PLANTILLAS_DIAS = {
+  2: [
+    ["pecho", "dorsal", "cuadriceps", "hombro-lateral", "biceps"],
+    ["isquios", "gluteo", "espalda-alta", "triceps", "gemelo"],
+  ],
+  3: [
+    ["pecho", "hombro-lateral", "triceps"],
+    ["dorsal", "espalda-alta", "hombro-posterior", "biceps"],
+    ["cuadriceps", "isquios", "gluteo", "gemelo"],
+  ],
+  4: [
+    ["pecho", "hombro-lateral", "triceps"],
+    ["cuadriceps", "gluteo", "gemelo"],
+    ["dorsal", "espalda-alta", "hombro-posterior", "biceps"],
+    ["isquios", "gluteo", "core"],
+  ],
+  5: [
+    ["pecho", "hombro-lateral", "biceps"],
+    ["dorsal", "espalda-alta", "triceps"],
+    ["cuadriceps", "gluteo", "gemelo"],
+    ["pecho", "hombro-posterior", "biceps"],
+    ["dorsal", "triceps", "isquios", "gluteo"],
+  ],
+  6: [
+    ["pecho", "hombro-lateral", "triceps"],
+    ["dorsal", "espalda-alta", "biceps"],
+    ["cuadriceps", "gluteo", "gemelo"],
+    ["pecho", "hombro-posterior", "triceps"],
+    ["dorsal", "espalda-alta", "biceps"],
+    ["isquios", "gluteo", "core"],
+  ],
+};
+
+/* En qué días de la semana caen. Índice 0 = lunes, igual que DEFAULT_WEEK.
+   Se reparten dejando descanso entre bloques, no seguidos al principio. */
+const PLANTILLAS_SEMANA = {
+  2: [0, 3],
+  3: [0, 2, 4],
+  4: [0, 1, 3, 4],
+  5: [0, 1, 2, 4, 5],
+  6: [0, 1, 2, 3, 4, 5],
+};
+
+/* Nombre legible de cada músculo, para titular los días. */
+const NOMBRE_MUSCULO = {
+  pecho: "Pecho", "pecho-superior": "Pecho superior", dorsal: "Espalda",
+  "espalda-alta": "Espalda alta", lumbar: "Lumbar", "hombro-lateral": "Hombro",
+  "hombro-posterior": "Hombro posterior", "hombro-frontal": "Hombro frontal",
+  biceps: "Bíceps", triceps: "Tríceps", antebrazo: "Antebrazo",
+  cuadriceps: "Cuádriceps", isquios: "Isquios", gluteo: "Glúteo",
+  aductor: "Aductor", gemelo: "Gemelo", core: "Core",
+};
+
+/* Series semanales por músculo, aplicando el énfasis.
+
+   El énfasis SUMA al músculo elegido y RESTA a los grandes que no lo son. Si
+   solo sumara, pedir énfasis en glúteo subiría el volumen total de la semana y
+   la rutina acabaría siendo más larga en vez de estar mejor enfocada: el
+   objetivo es redistribuir, no acumular. */
+function volumenSemanal(nivel, enfasis) {
+  const base = VOLUMEN[nivel] || VOLUMEN.intermedio;
+  const out = {};
+  for (const m of Object.keys(NOMBRE_MUSCULO)) {
+    out[m] = MUSCULOS_GRANDES.includes(m) ? base.grande : base.pequeno;
+  }
+  const foco = (enfasis || []).filter((m) => out[m] != null);
+  for (const m of foco) out[m] = Math.round(out[m] * 1.5);
+  if (foco.length) {
+    for (const m of MUSCULOS_GRANDES) {
+      if (!foco.includes(m)) out[m] = Math.max(6, Math.round(out[m] * 0.75));
+    }
+  }
+  return out;
+}
+
+/* Elige los ejercicios de un músculo para un día.
+
+   `usados` lleva la cuenta de toda la semana: un mismo ejercicio no se repite
+   más de dos veces, para que la rutina no sea el mismo movimiento cinco veces
+   con otro nombre. El primero de cada músculo es compuesto siempre que haya
+   uno disponible, porque es donde se puede cargar de verdad. */
+function elegirEjercicios(musculo, seriesObjetivo, material, usados, customExercises, enEsteDia, soloAislamiento) {
+  const disponible = MATERIAL[material] || MATERIAL.completo;
+  const todos = mergeExercises(customExercises);
+  const candidatos = Object.keys(EX_TAGS)
+    .filter((id) => todos[id])
+    .map((id) => ({ id, ...tagsDe(id) }))
+    .filter((x) => disponible.includes(x.equip))
+    .filter((x) => x.target === musculo || x.target2 === musculo)
+    .map((x) => ({ ...x, principal: x.target === musculo }))
+    .sort((a, b) => {
+      // Primero los que apuntan de lleno al músculo.
+      if (a.principal !== b.principal) return a.principal ? -1 : 1;
+      /* Los compuestos van primero solo en los músculos grandes. En hombro
+         lateral, bíceps, tríceps, gemelo o core el ejercicio principal ES el
+         aislamiento: poner compuestos delante hacía que el remo al mentón
+         abriera todos los días de hombro por delante de las elevaciones
+         laterales, que es al revés de como se entrena. */
+      const prefiereCompuesto = MUSCULOS_GRANDES.includes(musculo);
+      const ca = (a.kind === "compuesto") === prefiereCompuesto ? 0 : 1;
+      const cb = (b.kind === "compuesto") === prefiereCompuesto ? 0 : 1;
+      if (ca !== cb) return ca - cb;
+      return (usados[a.id] || 0) - (usados[b.id] || 0);
+    })
+    .filter((x) => (usados[x.id] || 0) < 2)
+    /* Nunca dos veces el mismo ejercicio en el mismo día. Pasaba de verdad:
+       un músculo lo elegía como principal y otro del mismo día lo repescaba
+       por su objetivo secundario. */
+    .filter((x) => !(enEsteDia && enEsteDia.has(x.id)))
+    .filter((x) => !soloAislamiento || x.kind === "aislamiento");
+
+  if (!candidatos.length) return [];
+  // 3 series por ejercicio, como mucho 3 ejercicios por músculo y día.
+  const cuantos = Math.max(1, Math.min(3, Math.round(seriesObjetivo / 3)));
+  const elegidos = [];
+  for (const c of candidatos) {
+    if (elegidos.length >= cuantos) break;
+    // Nada de dos ejercicios del mismo tipo y material: sería lo mismo repetido.
+    if (elegidos.some((e) => e.kind === c.kind && e.equip === c.equip)) continue;
+    elegidos.push(c);
+  }
+  // Si el filtro anterior dejó hueco, se rellena sin ser tan exigente.
+  for (const c of candidatos) {
+    if (elegidos.length >= cuantos) break;
+    if (!elegidos.some((e) => e.id === c.id)) elegidos.push(c);
+  }
+  return elegidos;
+}
+
+/* Parámetros de un slot según el tipo de ejercicio. Mismo patrón que usa el
+   usuario en su propia rutina. */
+const paramsPara = (kind) =>
+  kind === "compuesto"
+    ? { sets: 3, repRange: [6, 10], rir: [1, 0, 0], rest: 150, restLabel: "2,5 min" }
+    : { sets: 3, repRange: [8, 12], rir: [1, 0, 0], rest: 105, restLabel: "1,5 min" };
+
+/* Construye la rutina completa. Devuelve `{days, week}`, la forma que espera
+   `K_ROUTINE`. */
+function generarRutina({ dias = 4, nivel = "intermedio", enfasis = [], material = "completo" }, customExercises) {
+  const nDias = Math.max(2, Math.min(6, dias));
+  const plantilla = PLANTILLAS_DIAS[nDias];
+  const volumen = volumenSemanal(nivel, enfasis);
+
+  // Cuántas veces aparece cada músculo en la semana, para repartir sus series.
+  const apariciones = {};
+  plantilla.forEach((ms) => ms.forEach((m) => (apariciones[m] = (apariciones[m] || 0) + 1)));
+
+  const usados = {};
+  const days = plantilla.map((musculos, i) => {
+    const slots = [];
+    /* Series que le faltan a cada músculo EN ESTE DÍA. Se va descontando a
+       medida que se eligen ejercicios, y un ejercicio descuenta también de su
+       objetivo secundario (a mitad).
+
+       Sin esto el volumen se dispara: tres remos ya dan trabajo de espalda
+       alta, pero si no se descuenta, el generador añade encima tres ejercicios
+       más de espalda alta. Así salían días de 36 series y semanas de 117,
+       cuando la rutina del propio usuario tiene 98 en cinco días. */
+    const pendiente = {};
+    for (const m of musculos) pendiente[m] = volumen[m] / (apariciones[m] || 1);
+    const porMusculo = {};
+    const enEsteDia = new Set();
+
+    const compuestosDe = {};
+    const anadir = (m) => {
+      if ((porMusculo[m] || 0) >= 3 || slots.length >= MAX_EJERCICIOS_DIA) return false;
+      /* Como mucho dos compuestos por músculo y día: el tercero tiene que ser
+         aislamiento. Si no, el día de isquios salía con peso muerto
+         convencional, rumano con barra y rumano con mancuernas, que son el
+         mismo movimiento tres veces. */
+      const soloAislamiento = (compuestosDe[m] || 0) >= 2;
+      const [e] = elegirEjercicios(m, 3, material, usados, customExercises, enEsteDia, soloAislamiento);
+      if (!e) return false;
+      usados[e.id] = (usados[e.id] || 0) + 1;
+      enEsteDia.add(e.id);
+      porMusculo[m] = (porMusculo[m] || 0) + 1;
+      if (e.kind === "compuesto") compuestosDe[m] = (compuestosDe[m] || 0) + 1;
+      const par = paramsPara(e.kind);
+      slots.push({ ex: e.id, ...par });
+      pendiente[m] -= par.sets;
+      if (e.target2 && pendiente[e.target2] != null) pendiente[e.target2] -= par.sets / 2;
+      return true;
+    };
+
+    /* DOS pasadas. La primera da un ejercicio a cada músculo del día; la
+       segunda reparte lo que falte. Sin esto, el tope de ejercicios por sesión
+       se comía siempre al último músculo de la lista: los días de espalda
+       salían sin un solo curl de bíceps. */
+    for (const m of musculos) anadir(m);
+    let sigue = true;
+    while (sigue && slots.length < MAX_EJERCICIOS_DIA) {
+      sigue = false;
+      for (const m of musculos) {
+        /* Se para en 2,5 y no en 0: pedir un ejercicio entero de 3 series para
+           cubrir media serie que falta es lo que infla las rutinas. */
+        if (pendiente[m] >= 2.5 && anadir(m)) sigue = true;
+      }
+    }
+
+    /* Reordenar para que el día no salte de músculo y vuelva: agrupa por el
+       orden de la plantilla. El calentamiento se dispara en la primera
+       aparición de cada grupo, así que intercalar saca tarjetas de más. */
+    slots.sort((a, b) => {
+      const ia = musculos.indexOf((tagsDe(a.ex) || {}).target);
+      const ib = musculos.indexOf((tagsDe(b.ex) || {}).target);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+    });
+    /* El título sale de los músculos que de verdad acabaron en el día, no de
+       la plantilla: si el material disponible dejó alguno sin ejercicios, el
+       nombre mentiría. */
+    const presentes = [];
+    for (const sl of slots) {
+      const t = tagsDe(sl.ex);
+      const nm = NOMBRE_MUSCULO[t && t.target];
+      if (nm && !presentes.includes(nm)) presentes.push(nm);
+    }
+    return {
+      id: `g${i + 1}`,
+      label: `Día ${i + 1}`,
+      title: presentes.slice(0, 3).join(" + ") || "Entrenamiento",
+      slots,
+    };
+  }).filter((d) => d.slots.length);
+
+  const week = [null, null, null, null, null, null, null];
+  (PLANTILLAS_SEMANA[nDias] || []).forEach((dow, i) => {
+    if (days[i]) week[dow] = days[i].id;
+  });
+  return { days, week };
+}
 
 /* --- LA RUTINA DEL PERFIL ---------------------------------------------------
 
