@@ -2348,6 +2348,7 @@ const K_FOODS = k("foods:v1"); // alimentos recientes/propios, indexados por id
 const K_PLAN = k("plan:v1"); // elecciones del plan por fecha + plantilla forzada
 const K_PLAN_FOODS = k("plan-foods:v1"); // correcciones de etiqueta sobre PLAN_FOODS
 const K_ROUTINE = k("routine:v1"); // rutina propia del perfil; sin ella se usa DAYS
+const K_DIET = k("diet:v1"); // plan de comidas propio; sin él se usan DIET_TEMPLATES
 
 async function loadKey(key, fallback) {
   try {
@@ -2779,6 +2780,57 @@ const ALT_FOODS = {
   aceitunas:    { name: "Aceitunas",                  emoji: "🫒", unit: "g",  kcal: 145, p: 1,    c: 3.8, g: 15,   source: "estandar", role: "grasa" },
 };
 
+/* ----------------------------------------------------------------------------
+   EL PLAN DE COMIDAS ES UN DATO DEL PERFIL
+
+   `DIET_TEMPLATES` y `PLAN_FOODS` son el plan del entrenador del USUARIO, no
+   una dieta universal. Cada perfil puede tener el suyo en `K_DIET`, con sus
+   propios alimentos y plantillas, y mientras no lo tenga se usan las
+   constantes.
+
+   Igual que con la rutina, se guarda en una variable de módulo además del
+   estado de React: `planMealPlan` y compañía son funciones sueltas a las que
+   llaman sitios que no reciben props. Las dos se escriben juntas en
+   `aplicarDieta`. Cambiar de perfil recarga, así que no hay más sincronía que
+   mantener.
+   -------------------------------------------------------------------------- */
+let DIETA_PROPIA = (() => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(K_DIET) || "null");
+    return raw && raw.templates && Object.keys(raw.templates).length ? raw : null;
+  } catch {
+    return null;
+  }
+})();
+
+const dietTemplates = () => (DIETA_PROPIA ? DIETA_PROPIA.templates : DIET_TEMPLATES);
+const dietFoods = () => (DIETA_PROPIA ? DIETA_PROPIA.foods || {} : PLAN_FOODS);
+const tieneDietaPropia = () => !!DIETA_PROPIA;
+
+function aplicarDieta(d) {
+  DIETA_PROPIA = d && d.templates && Object.keys(d.templates).length ? d : null;
+}
+
+/* Valida un archivo de plan antes de instalarlo. Un plan a medias deja la
+   pestaña Dieta en blanco sin decir por qué, así que es mejor rechazarlo
+   entero y explicar qué falta. */
+function validarDieta(obj) {
+  if (!obj || obj.app !== "pryme-plan") throw new Error("Ese archivo no es un plan de Pryme.");
+  const { foods, templates } = obj;
+  if (!foods || !Object.keys(foods).length) throw new Error("El plan no trae alimentos.");
+  if (!templates || !Object.keys(templates).length) throw new Error("El plan no trae comidas.");
+  for (const [tid, t] of Object.entries(templates)) {
+    if (!Array.isArray(t.meals) || !t.meals.length) throw new Error(`La plantilla "${tid}" no tiene comidas.`);
+    for (const m of t.meals) {
+      const refs = [...(m.items || []), ...(m.choose || []).flatMap((g) => g.options || [])];
+      for (const it of refs) {
+        if (!foods[it.food]) throw new Error(`El plan usa un alimento que no define: ${it.food}`);
+      }
+    }
+  }
+  return { foods, templates };
+}
+
 /* Qué macro se iguala en cada rol. */
 const MACRO_DE_ROL = { proteina: "p", hidrato: "c", grasa: "g", fruta: "kcal", verdura: "kcal" };
 
@@ -3036,9 +3088,41 @@ const DIET_TEMPLATES = {
    miércoles, viernes y sábado son de entreno y jueves y domingo de descanso,
    igual que en el PDF. `planOverrides` permite forzar la otra para una fecha. */
 function planTemplateIdFor(dateISO, schedule, planOverrides) {
+  const tpls = dietTemplates();
+  const ids = Object.keys(tpls);
   const forced = planOverrides && planOverrides[dateISO];
-  if (forced === "entreno" || forced === "descanso") return forced;
-  return dayIdFor(dateISO, schedule) ? "entreno" : "descanso";
+  if (forced && tpls[forced]) return forced;
+  const entrena = !!dayIdFor(dateISO, schedule);
+  /* La convención es "entreno" y "descanso", pero un plan importado puede
+     traer otros ids, o uno solo si la persona come igual todos los días. Sin
+     este respaldo, la pestaña Dieta se quedaba en blanco con un plan así. */
+  if (tpls.entreno && tpls.descanso) return entrena ? "entreno" : "descanso";
+  return ids[entrena ? 0 : Math.min(1, ids.length - 1)] || ids[0];
+}
+
+/* Exporta el plan vigente como archivo, para pasárselo a otra persona o
+   guardarlo. Incluye los alimentos, porque un plan sin ellos no se puede
+   resolver en otro móvil. */
+async function exportarPlan() {
+  const datos = { app: "pryme-plan", formato: 1, foods: dietFoods(), templates: dietTemplates() };
+  const nombre = `pryme-plan-${new Date().toISOString().slice(0, 10)}.json`;
+  const blob = new Blob([JSON.stringify(datos, null, 1)], { type: "application/json" });
+  const file = new File([blob], nombre, { type: "application/json" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: nombre });
+      return "guardado";
+    } catch (e) {
+      if (e && e.name === "AbortError") return "cancelado";
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = nombre;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  return "guardado";
 }
 
 /* Fusiona el plan base con las correcciones de etiqueta del usuario. */
@@ -3046,11 +3130,11 @@ function planTemplateIdFor(dateISO, schedule, planOverrides) {
    línea sustituida apunta a un alimento de `ALT_FOODS`, y `planEntry` tiene que
    poder resolverlo. Si esto volviera a devolver solo `PLAN_FOODS`, las líneas
    sustituidas desaparecerían del plan sin avisar. */
-const CATALOGO_PLAN = { ...PLAN_FOODS, ...ALT_FOODS };
+const catalogoPlan = () => ({ ...dietFoods(), ...ALT_FOODS });
 
 function mergePlanFoods(overrides) {
-  if (!overrides || !Object.keys(overrides).length) return CATALOGO_PLAN;
-  const out = { ...CATALOGO_PLAN };
+  if (!overrides || !Object.keys(overrides).length) return catalogoPlan();
+  const out = catalogoPlan();
   for (const [id, ov] of Object.entries(overrides)) {
     if (out[id]) out[id] = { ...out[id], ...ov };
   }
@@ -3090,7 +3174,7 @@ function planEntry(planKey, item, planFoods) {
    Devuelve también los grupos `choose` para pintar el selector.
    `choices` es { "<Comida>:<Grupo>": índiceDeOpción }. */
 function planMealPlan(templateId, mealName, choices, planFoods, subs) {
-  const tpl = DIET_TEMPLATES[templateId];
+  const tpl = dietTemplates()[templateId];
   const block = tpl && tpl.meals.find((m) => m.meal === mealName);
   if (!block) return { entries: [], groups: [] };
   const entries = [];
@@ -3119,7 +3203,7 @@ function planMealPlan(templateId, mealName, choices, planFoods, subs) {
 
 /* Total del día completo según el plan, con las elecciones actuales. */
 function planDayTotals(templateId, choices, planFoods, subs) {
-  const tpl = DIET_TEMPLATES[templateId];
+  const tpl = dietTemplates()[templateId];
   if (!tpl) return { kcal: 0, protein: 0, carbs: 0, fat: 0 };
   const all = tpl.meals.flatMap((m) => planMealPlan(templateId, m.meal, choices, planFoods, subs).entries);
   return all.reduce(
@@ -9033,6 +9117,10 @@ function FoodDiary({
   onPickChoice,
   onSetPlanSub,
   onSetPlanActivo,
+  onImportarDieta,
+  onQuitarDieta,
+  dietaPropia,
+  perfilNombre,
   onSetTemplate,
   onEditPlanFood,
 }) {
@@ -9049,9 +9137,11 @@ function FoodDiary({
   const planFoods = useMemo(() => mergePlanFoods(planFoodOverrides), [planFoodOverrides]);
   /* Con el plan apagado no hay plantilla: las comidas salen vacías y se llenan
      con el buscador, igual que lo que hoy es "fuera del plan". */
+  const planRef = useRef(null);
+  const [avisoPlan, setAvisoPlan] = useState(null);
   const planActivo = plan.activo !== false;
   const templateId = planTemplateIdFor(selected, schedule, plan.overrides);
-  const template = planActivo ? DIET_TEMPLATES[templateId] : null;
+  const template = planActivo ? dietTemplates()[templateId] : null;
   const choices = plan.choices?.[selected] || plan.lastChoices || {};
   /* Las sustituciones son SIEMPRE del día concreto: no se arrastran como las
      elecciones, porque cambiar el pollo por ternera un martes no significa
@@ -9171,31 +9261,72 @@ function FoodDiary({
               Cambiar
             </button>
           </div>
-          <button
-            onClick={() => onSetPlanActivo(false)}
-            style={{ background: "none", border: "none", color: C.dim, fontSize: 12, cursor: "pointer", fontFamily: FONT, padding: "10px 0 0" }}
-          >
-            Quitar este plan
-          </button>
+          <div className="flex" style={{ gap: 14, marginTop: 10, flexWrap: "wrap" }}>
+            <button
+              onClick={() => onSetPlanActivo(false)}
+              style={{ background: "none", border: "none", color: C.dim, fontSize: 12, cursor: "pointer", fontFamily: FONT, padding: 0 }}
+            >
+              Quitar este plan
+            </button>
+            <button
+              onClick={() => exportarPlan()}
+              style={{ background: "none", border: "none", color: C.dim, fontSize: 12, cursor: "pointer", fontFamily: FONT, padding: 0 }}
+            >
+              Exportar
+            </button>
+            {dietaPropia && (
+              <button
+                onClick={onQuitarDieta}
+                style={{ background: "none", border: "none", color: C.dim, fontSize: 12, cursor: "pointer", fontFamily: FONT, padding: 0 }}
+              >
+                Volver al plan de siempre
+              </button>
+            )}
+          </div>
         </Panel>
       ) : (
         <Panel style={{ padding: 14, marginBottom: 12 }}>
-          <div className="flex items-center justify-between" style={{ gap: 10 }}>
-            <div style={{ minWidth: 0 }}>
-              <Label>Sin plan</Label>
-              <p style={{ color: C.muted, fontSize: 12.5, lineHeight: 1.5, margin: "5px 0 0" }}>
-                Apunta lo que comas y la app lleva la cuenta. El objetivo sale de la
-                calculadora, en Progreso.
-              </p>
-            </div>
-            <button
-              onClick={() => onSetPlanActivo(true)}
-              style={{ background: "transparent", border: `1px solid ${C.line2}`, borderRadius: 999, padding: "8px 13px", color: C.dietAccent, fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: FONT, flexShrink: 0 }}
-            >
-              Usar un plan
-            </button>
+          <Label>Sin plan</Label>
+          <p style={{ color: C.muted, fontSize: 12.5, lineHeight: 1.5, margin: "5px 0 12px" }}>
+            Apunta lo que comas y la app lleva la cuenta. El objetivo sale de la
+            calculadora, en Progreso.
+          </p>
+          <div className="flex gap-2">
+            <Btn variant="diet" onClick={() => planRef.current && planRef.current.click()}>
+              Importar un plan
+            </Btn>
+            {!dietaPropia && (
+              <Btn variant="quiet" onClick={() => onSetPlanActivo(true)}>Usar el de siempre</Btn>
+            )}
           </div>
+          <p style={{ color: C.dim, fontSize: 11.5, lineHeight: 1.45, margin: "10px 0 0" }}>
+            Se instala en <b>{perfilNombre}</b> y no toca el de los demás perfiles.
+          </p>
         </Panel>
+      )}
+
+      <input
+        ref={planRef}
+        type="file"
+        accept="application/json,.json"
+        onChange={async (ev) => {
+          const f = ev.target.files && ev.target.files[0];
+          ev.target.value = "";
+          if (!f) return;
+          setAvisoPlan(null);
+          try {
+            onImportarDieta(JSON.parse(await f.text()));
+            setAvisoPlan({ ok: true, txt: "Plan instalado." });
+          } catch (e) {
+            setAvisoPlan({ ok: false, txt: e?.message || "No se pudo leer el archivo." });
+          }
+        }}
+        style={{ display: "none" }}
+      />
+      {avisoPlan && (
+        <p style={{ color: avisoPlan.ok ? C.dietAccent : C.muscle, fontSize: 12.5, lineHeight: 1.5, margin: "-4px 2px 12px" }}>
+          {avisoPlan.txt}
+        </p>
       )}
 
       <DailyFoodSummary consumed={consumed} target={effectiveTarget} />
@@ -9264,6 +9395,10 @@ function DietaView({
   onPickChoice,
   onSetPlanSub,
   onSetPlanActivo,
+  onImportarDieta,
+  onQuitarDieta,
+  dietaPropia,
+  perfilNombre,
   onSetTemplate,
   onEditPlanFood,
 }) {
@@ -9342,6 +9477,10 @@ function DietaView({
         onPickChoice={onPickChoice}
         onSetPlanSub={onSetPlanSub}
         onSetPlanActivo={onSetPlanActivo}
+        onImportarDieta={onImportarDieta}
+        onQuitarDieta={onQuitarDieta}
+        dietaPropia={dietaPropia}
+        perfilNombre={perfilNombre}
         onSetTemplate={onSetTemplate}
         onEditPlanFood={onEditPlanFood}
       />
@@ -9400,6 +9539,9 @@ export default function App() {
      sincrónica al cargar: `loadKey` es asíncrona y `getDay` necesita la rutina
      desde el primer render. */
   const [routine, setRoutine] = useState(() => RUTINA_PROPIA);
+  /* Igual que la rutina: el valor inicial sale de la variable de módulo, que
+     se lee de localStorage de forma sincrónica al cargar. */
+  const [dietaPropia, setDietaPropia] = useState(() => DIETA_PROPIA);
   const [plan, setPlan] = useState(PLAN_DEFAULT);
   const [planFoodOverrides, setPlanFoodOverrides] = useState({});
 
@@ -9823,6 +9965,35 @@ export default function App() {
     });
   }, []);
 
+  /* Instala un plan de comidas en ESTE perfil. `K_DIET` lleva el prefijo del
+     perfil activo, así que importar en uno no toca el de nadie más, y las
+     constantes `DIET_TEMPLATES`/`PLAN_FOODS` no se modifican nunca: son el
+     respaldo de quien no tenga plan propio. */
+  const importarDieta = useCallback((datos) => {
+    const limpio = validarDieta(datos);
+    aplicarDieta(limpio);
+    saveKey(K_DIET, limpio);
+    setPlan((prev) => {
+      /* Se limpian elecciones y sustituciones: apuntan a grupos y alimentos
+         del plan anterior y no significan nada en el nuevo. */
+      const next = { ...prev, activo: true, choices: {}, lastChoices: {}, subs: {} };
+      saveKey(K_PLAN, next);
+      return next;
+    });
+    setDietaPropia(limpio);
+  }, []);
+
+  const quitarDietaPropia = useCallback(() => {
+    aplicarDieta(null);
+    saveKey(K_DIET, null);
+    setDietaPropia(null);
+    setPlan((prev) => {
+      const next = { ...prev, choices: {}, lastChoices: {}, subs: {} };
+      saveKey(K_PLAN, next);
+      return next;
+    });
+  }, []);
+
   /* Encender o apagar el plan escrito para este perfil. */
   const setPlanActivo = useCallback((activo) => {
     setPlan((prev) => {
@@ -10083,6 +10254,10 @@ export default function App() {
                 onPickChoice={pickPlanChoice}
                 onSetPlanSub={setPlanSub}
                 onSetPlanActivo={setPlanActivo}
+                onImportarDieta={importarDieta}
+                onQuitarDieta={quitarDietaPropia}
+                dietaPropia={dietaPropia}
+                perfilNombre={(leerPerfiles().lista.find((x) => x.id === PERFIL_ACTIVO) || {}).nombre || "este perfil"}
                 onSetTemplate={setPlanTemplate}
                 onEditPlanFood={editPlanFood}
               />

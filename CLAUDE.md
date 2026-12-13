@@ -362,6 +362,42 @@ cuando no tienes un alimento en casa.
   distinto: son las opciones que dio el entrenador, igualadas en calorías entre
   sí. El ⇄ es para lo que no está en el plan.
 
+## El plan de comidas es un dato del perfil (13/12/2026)
+
+`DIET_TEMPLATES` y `PLAN_FOODS` son el plan del entrenador del USUARIO, no una
+dieta universal. Cada perfil puede tener el suyo en `K_DIET` (`{foods,
+templates}`) y, mientras no lo tenga, se usan las constantes.
+
+- `dietTemplates()` / `dietFoods()` / `tieneDietaPropia()` son los accesores.
+  **No vuelvas a leer `DIET_TEMPLATES` ni `PLAN_FOODS` directamente**, o el
+  plan importado de un perfil no se verá.
+- Como con la rutina, vive a la vez en la variable de módulo `DIETA_PROPIA` y
+  en el estado de React, y se escriben juntas en `aplicarDieta`.
+- `plan.activo` decide si Dieta parte del plan escrito o va libre, y **solo
+  arranca encendido en el perfil base**: a otra persona no tiene sentido
+  enseñarle los 2.000 kcal de otro, y hasta esta fecha los veía sin poder
+  quitárselos.
+- **Importar escribe en `K_DIET`, que lleva el prefijo del perfil activo**, así
+  que no toca el de nadie más; y las constantes no se modifican nunca. El
+  usuario lo pidió expresamente ("sin tocar la dieta de mi app"), por eso el
+  panel dice en qué perfil se va a instalar antes de hacerlo.
+- Al importar se **limpian `choices`, `lastChoices` y `subs`**: apuntan a
+  grupos y alimentos del plan anterior y no significan nada en el nuevo.
+- `validarDieta` rechaza el archivo entero si una línea apunta a un alimento
+  que el plan no define. Un plan a medias deja la pestaña en blanco sin decir
+  por qué; es mejor negarse y explicar qué falta.
+- `planTemplateIdFor` **tolera planes con otra estructura**: la convención es
+  "entreno"/"descanso", pero un plan importado puede traer otros ids, o uno
+  solo si la persona come igual todos los días. Sin el respaldo, la pestaña se
+  quedaba en blanco con un plan así.
+- Verificado: con un plan importado en otro perfil, el del usuario sigue con
+  sus alimentos y sus 1.808 kcal, y el botón ⇄ de alternativas funciona sobre
+  los alimentos del plan nuevo.
+- **Cómo se crea un archivo de plan hoy:** lo genera Claude a partir del PDF o
+  la foto que pase el usuario, con la forma `{app:"pryme-plan", formato:1,
+  foods, templates}`. La app no puede leer un PDF por su cuenta: eso necesita
+  IA y, por tanto, un servidor donde guardar la clave.
+
 ## Registro de comidas y Open Food Facts
 
 - Búsqueda de alimentos vía `searchOffFoods`/`lookupOffBarcode`, que llaman a
