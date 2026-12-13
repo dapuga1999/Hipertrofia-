@@ -6626,6 +6626,158 @@ function HistoryView({ log, openSheet, swaps, order, customExercises }) {
 /* ============================================================================
    18. AJUSTES
    ========================================================================== */
+/* Cuestionario del generador. La vista previa se recalcula con cada cambio:
+   el motor es determinista y tarda milisegundos, así que no hay razón para
+   hacer esperar a nadie a un botón de "generar". */
+function RoutineWizard({ customExercises, onUse, onClose, tieneRutina }) {
+  const [dias, setDias] = useState(4);
+  const [nivel, setNivel] = useState("intermedio");
+  const [material, setMaterial] = useState("completo");
+  const [enfasis, setEnfasis] = useState([]);
+  const [confirmando, setConfirmando] = useState(false);
+
+  const rutina = useMemo(
+    () => generarRutina({ dias, nivel, enfasis, material }, customExercises),
+    [dias, nivel, enfasis, material, customExercises]
+  );
+  const totalSeries = rutina.days.reduce((a, d) => a + d.slots.reduce((x, sl) => x + sl.sets, 0), 0);
+
+  const ENFASIS = [
+    ["pecho", "Pecho"], ["dorsal", "Espalda"], ["hombro-lateral", "Hombro"],
+    ["biceps", "Bíceps"], ["triceps", "Tríceps"],
+    ["cuadriceps", "Cuádriceps"], ["isquios", "Isquios"], ["gluteo", "Glúteo"],
+  ];
+  const toggleEnfasis = (m) =>
+    setEnfasis((prev) =>
+      prev.includes(m) ? prev.filter((x) => x !== m) : prev.length >= 2 ? [prev[1], m] : [...prev, m]
+    );
+
+  const chip = (activo, label, onClick, key) => (
+    <button
+      key={key ?? label}
+      onClick={onClick}
+      style={{
+        background: activo ? C.brandTint : "transparent",
+        border: `1px solid ${activo ? C.brand : C.line}`,
+        borderRadius: 999,
+        padding: "9px 14px",
+        color: activo ? C.brand : C.muted,
+        fontSize: 13,
+        fontWeight: 600,
+        cursor: "pointer",
+        fontFamily: FONT,
+      }}
+    >
+      {label}
+    </button>
+  );
+
+  return (
+    <div style={{ position: "fixed", inset: 0, background: C.ink, zIndex: 90, overflowY: "auto" }}>
+      <div style={{ maxWidth: 520, margin: "0 auto", padding: "calc(16px + env(safe-area-inset-top, 0px)) 18px calc(24px + env(safe-area-inset-bottom, 0px))" }}>
+        <div className="flex items-center justify-between" style={{ marginBottom: 18 }}>
+          <div style={{ color: C.chalk, fontSize: 22, fontWeight: 800, letterSpacing: "-0.02em" }}>
+            Montar rutina
+          </div>
+          <button onClick={onClose} style={{ background: "none", border: "none", color: C.muted, fontSize: 15, cursor: "pointer", padding: 6, fontFamily: FONT }}>
+            Cancelar
+          </button>
+        </div>
+
+        <Panel style={{ padding: 16, marginBottom: 12 }}>
+          <Label style={{ marginBottom: 9 }}>Días por semana</Label>
+          <div className="flex" style={{ gap: 7, flexWrap: "wrap" }}>
+            {[2, 3, 4, 5, 6].map((n) => chip(dias === n, String(n), () => setDias(n), n))}
+          </div>
+        </Panel>
+
+        <Panel style={{ padding: 16, marginBottom: 12 }}>
+          <Label style={{ marginBottom: 9 }}>Experiencia</Label>
+          <div className="flex" style={{ gap: 7, flexWrap: "wrap" }}>
+            {[["principiante", "Empiezo"], ["intermedio", "Llevo tiempo"], ["avanzado", "Años"]].map(([v, l]) =>
+              chip(nivel === v, l, () => setNivel(v), v)
+            )}
+          </div>
+          <p style={{ color: C.dim, fontSize: 11.5, margin: "9px 0 0", lineHeight: 1.45 }}>
+            Decide el volumen: cuántas series a la semana aguanta cada músculo.
+          </p>
+        </Panel>
+
+        <Panel style={{ padding: 16, marginBottom: 12 }}>
+          <Label style={{ marginBottom: 9 }}>Dónde entrena</Label>
+          <div className="flex" style={{ gap: 7, flexWrap: "wrap" }}>
+            {[["completo", "Gimnasio completo"], ["basico", "Gimnasio básico"], ["casa", "En casa"]].map(([v, l]) =>
+              chip(material === v, l, () => setMaterial(v), v)
+            )}
+          </div>
+          <p style={{ color: C.dim, fontSize: 11.5, margin: "9px 0 0", lineHeight: 1.45 }}>
+            {material === "completo"
+              ? "Barras, mancuernas, máquinas y poleas."
+              : material === "basico"
+              ? "Barras, mancuernas y peso corporal. Sin máquinas ni poleas."
+              : "Mancuernas, bandas y peso corporal."}
+          </p>
+        </Panel>
+
+        <Panel style={{ padding: 16, marginBottom: 12 }}>
+          <Label style={{ marginBottom: 9 }}>Qué quiere priorizar</Label>
+          <div className="flex" style={{ gap: 7, flexWrap: "wrap" }}>
+            {ENFASIS.map(([v, l]) => chip(enfasis.includes(v), l, () => toggleEnfasis(v), v))}
+          </div>
+          <p style={{ color: C.dim, fontSize: 11.5, margin: "9px 0 0", lineHeight: 1.45 }}>
+            Hasta dos. Suben de volumen y los demás bajan, así la rutina se enfoca
+            sin alargarse. Sin elegir nada sale equilibrada.
+          </p>
+        </Panel>
+
+        <Label style={{ margin: "22px 0 4px" }}>
+          Así queda · {rutina.days.length} {rutina.days.length === 1 ? "día" : "días"} · {totalSeries} series
+          semanales
+        </Label>
+
+        {rutina.days.map((d) => (
+          <Panel key={d.id} style={{ padding: 15, marginBottom: 10 }}>
+            <div style={{ color: C.chalk, fontSize: 15, fontWeight: 700 }}>
+              {d.label} · {d.title}
+            </div>
+            {d.slots.map((sl, i) => (
+              <div key={i} className="flex items-center justify-between" style={{ marginTop: 9, gap: 10 }}>
+                <div style={{ color: C.muted, fontSize: 13, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {getExercise(sl.ex, customExercises).name}
+                </div>
+                <div style={{ color: C.dim, fontSize: 12, flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>
+                  {sl.sets}×{sl.repRange[0]}-{sl.repRange[1]}
+                </div>
+              </div>
+            ))}
+          </Panel>
+        ))}
+
+        <div style={{ marginTop: 20 }}>
+          {confirmando ? (
+            <Panel style={{ padding: 16 }}>
+              <p style={{ color: C.chalk, fontSize: 14, lineHeight: 1.55, margin: "0 0 14px" }}>
+                Esto sustituye la rutina de este perfil. <b>El historial no se toca</b>: va por
+                ejercicio, así que las cargas siguen ahí para los que se repitan.
+              </p>
+              <div className="flex gap-2">
+                <Btn variant="quiet" onClick={() => setConfirmando(false)}>Atrás</Btn>
+                <Btn variant="brand" onClick={() => onUse(rutina, { dias, nivel, enfasis, material })}>
+                  Usar esta rutina
+                </Btn>
+              </div>
+            </Panel>
+          ) : (
+            <Btn variant="brand" onClick={() => (tieneRutina ? setConfirmando(true) : onUse(rutina, { dias, nivel, enfasis, material }))}>
+              Usar esta rutina
+            </Btn>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /* Selector de perfiles. Cambiar de perfil recarga la página: las constantes
    K_* se construyen con el perfil activo al cargar el módulo, así que no hay
    forma de cambiarlas en caliente (ni hace falta). */
@@ -6875,7 +7027,8 @@ function BackupPanel() {
   );
 }
 
-function SettingsView({ videos, media, onSetVideo, onSetMedia, onReset, customExercises, swaps, onClearSwaps, theme, onSetTheme }) {
+function SettingsView({ videos, media, onSetVideo, onSetMedia, onReset, customExercises, swaps, onClearSwaps, theme, onSetTheme, routine, onUsarRutinaGenerada, onRestaurarRutina }) {
+  const [generando, setGenerando] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [confirmSwaps, setConfirmSwaps] = useState(false);
   const swapCount = Object.keys(swaps || {}).length;
@@ -6930,6 +7083,26 @@ function SettingsView({ videos, media, onSetVideo, onSetMedia, onReset, customEx
       </Panel>
 
       <ProfilePanel />
+
+      <Panel style={{ padding: 17, marginBottom: 18 }}>
+        <Label>Rutina</Label>
+        <div style={{ color: C.chalk, fontSize: 15, fontWeight: 700, margin: "6px 0 4px" }}>
+          {routine
+            ? routine.generada
+              ? `Generada · ${routine.days.length} días`
+              : `Editada por ti · ${routine.days.length} días`
+            : "La de tu entrenador"}
+        </div>
+        <p style={{ color: C.muted, fontSize: 13, lineHeight: 1.5, margin: "0 0 14px" }}>
+          Contesta cuatro cosas y la app monta la rutina: reparte el volumen por
+          músculo, pone los básicos primero y usa solo el material que haya.
+        </p>
+        <div className="flex gap-2">
+          <Btn variant="brand" onClick={() => setGenerando(true)}>Montar rutina</Btn>
+          {routine && <Btn variant="quiet" onClick={onRestaurarRutina}>Volver a la original</Btn>}
+        </div>
+      </Panel>
+
       <BackupPanel />
 
       <Panel style={{ padding: 17, marginBottom: 18 }}>
@@ -7106,6 +7279,18 @@ function SettingsView({ videos, media, onSetVideo, onSetMedia, onReset, customEx
           </Panel>
         )}
       </div>
+
+      {generando && (
+        <RoutineWizard
+          customExercises={customExercises}
+          tieneRutina={!!routine}
+          onUse={(r, cfg) => {
+            onUsarRutinaGenerada(r, cfg);
+            setGenerando(false);
+          }}
+          onClose={() => setGenerando(false)}
+        />
+      )}
     </div>
   );
 }
@@ -9286,6 +9471,26 @@ export default function App() {
 
   /* Vuelve a la rutina por defecto. No toca el historial: va por id de
      ejercicio y sobrevive a cualquier cambio de rutina. */
+  /* Instala una rutina generada. No pasa por `editarRutina` porque esa
+     materializa desde `DAYS`, y aquí la rutina viene entera del generador.
+
+     Limpia también el calendario (`schedule`): sus asignaciones apuntan a ids
+     de la rutina anterior (d1..d5) que en la nueva no existen, y `getDay`
+     devolvería null — el usuario vería días de descanso donde debería tocarle
+     entrenar, sin entender por qué. */
+  const usarRutinaGenerada = useCallback((rutina, config) => {
+    const conConfig = { ...rutina, generada: config };
+    setRoutine(conConfig);
+    aplicarRutina(conConfig);
+    saveKey(K_ROUTINE, conConfig);
+    setSwaps({});
+    saveKey(K_SWAPS, {});
+    setOrder({});
+    saveKey(K_ORDER, {});
+    setSchedule({});
+    loadKey(K_CFG, {}).then((cfg) => saveKey(K_CFG, { ...cfg, schedule: {} }));
+  }, []);
+
   const restaurarRutina = useCallback(() => {
     setRoutine(null);
     aplicarRutina(null);
@@ -9760,6 +9965,9 @@ export default function App() {
                 onClearSwaps={clearSwaps}
                 theme={theme}
                 onSetTheme={cambiarTema}
+                routine={routine}
+                onUsarRutinaGenerada={usarRutinaGenerada}
+                onRestaurarRutina={restaurarRutina}
               />
             )}
           </>

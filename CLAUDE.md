@@ -616,8 +616,25 @@ en el catálogo ni en el gimnasio de la persona. `generarRutina` devuelve
 - El título del día sale de los músculos que **de verdad** acabaron en él, no
   de la plantilla: si el material disponible dejó alguno sin ejercicios, el
   nombre mentiría.
-- **Pendiente: el cuestionario y el enganche.** El motor está probado pero
-  todavía no lo llama nadie desde la interfaz.
+- `RoutineWizard` es el cuestionario, en Perfil → "Montar rutina". Cuatro
+  preguntas (días, experiencia, dónde entrena, qué priorizar) y **vista previa
+  en vivo**: el motor es determinista y tarda milisegundos, así que se
+  regenera con cada cambio en vez de esconderse detrás de un botón de
+  "generar".
+- `usarRutinaGenerada` instala la rutina. **No pasa por `editarRutina`**,
+  que materializa desde `DAYS`; aquí la rutina viene entera del generador.
+  Guarda la configuración usada dentro de la rutina (`generada`).
+- **Limpia el calendario (`schedule`) al instalar.** Sus asignaciones apuntan
+  a ids de la rutina anterior (d1..d5) que en la nueva no existen: `getDay`
+  devolvería null y el usuario vería días de descanso donde le toca entrenar,
+  sin entender por qué.
+- Si el perfil ya tiene rutina, el botón pide confirmación antes de
+  sustituirla, diciendo que el historial no se toca.
+- Verificado en navegador: la vista previa reacciona a cada opción (4 días/90
+  series → 5 días/93 → +glúteo/99 → en casa/78), se guarda en el perfil
+  activo, la tira semanal marca lunes/miércoles/viernes en una rutina de 3
+  días, los tres días muestran los ejercicios generados, y **el perfil del
+  usuario sigue con la rutina de su entrenador**.
 
 ### Lo que la revisión de las rutinas generadas destapó
 
