@@ -2824,6 +2824,17 @@ function aplicarDieta(d) {
   DIETA_PROPIA = d && d.templates && Object.keys(d.templates).length ? d : null;
 }
 
+/* Lee el texto de un plan. `JSON.parse` falla con mensajes como "Unexpected
+   token 'h' ... is not valid JSON", en inglés y sin pistas útiles para quien
+   solo ha pegado lo que no debía. */
+function parsearPlan(texto) {
+  try {
+    return JSON.parse(texto);
+  } catch {
+    throw new Error("Eso no es un plan de Pryme. Pega el contenido completo del archivo, desde la primera llave hasta la última.");
+  }
+}
+
 /* Valida un archivo de plan antes de instalarlo. Un plan a medias deja la
    pestaña Dieta en blanco sin decir por qué, así que es mejor rechazarlo
    entero y explicar qué falta. */
@@ -7232,7 +7243,12 @@ function BackupPanel() {
       <input
         ref={fileRef}
         type="file"
-        accept="application/json,.json"
+        /* SIN restringir la extensión, y a propósito. Al pasar el archivo por
+           WhatsApp o guardarlo desde el móvil, iOS lo renombra a .txt y con un
+           `accept` de .json el selector no dejaba ni elegirlo. Lo que vale es
+           el CONTENIDO, y eso ya se valida al leerlo. */
+        accept=""
+        data-importador="json"
         onChange={importar}
         style={{ display: "none" }}
       />
@@ -9206,6 +9222,8 @@ function FoodDiary({
      con el buscador, igual que lo que hoy es "fuera del plan". */
   const planRef = useRef(null);
   const [avisoPlan, setAvisoPlan] = useState(null);
+  const [pegando, setPegando] = useState(false);
+  const [textoPlan, setTextoPlan] = useState("");
   const planActivo = plan.activo !== false;
   const templateId = planTemplateIdFor(selected, schedule, plan.overrides);
   /* Después de `planActivo` y `templateId`, que es de lo que depende. */
@@ -9350,6 +9368,12 @@ function FoodDiary({
               Quitar este plan
             </button>
             <button
+              onClick={() => setPegando(true)}
+              style={{ background: "none", border: "none", color: C.dim, fontSize: 12, cursor: "pointer", fontFamily: FONT, padding: 0 }}
+            >
+              O pegarlo
+            </button>
+            <button
               onClick={() => exportarPlan()}
               style={{ background: "none", border: "none", color: C.dim, fontSize: 12, cursor: "pointer", fontFamily: FONT, padding: 0 }}
             >
@@ -9381,7 +9405,13 @@ function FoodDiary({
             )}
           </div>
           <p style={{ color: C.dim, fontSize: 11.5, lineHeight: 1.45, margin: "10px 0 0" }}>
-            Se instala en <b>{perfilNombre}</b> y no toca el de los demás perfiles.
+            Se instala en <b>{perfilNombre}</b> y no toca el de los demás perfiles.{" "}
+            <button
+              onClick={() => setPegando(true)}
+              style={{ background: "none", border: "none", color: C.dietAccent, fontSize: 11.5, cursor: "pointer", fontFamily: FONT, padding: 0, textDecoration: "underline" }}
+            >
+              O pégalo
+            </button>
           </p>
         </Panel>
       )}
@@ -9389,14 +9419,19 @@ function FoodDiary({
       <input
         ref={planRef}
         type="file"
-        accept="application/json,.json"
+        /* SIN restringir la extensión, y a propósito. Al pasar el archivo por
+           WhatsApp o guardarlo desde el móvil, iOS lo renombra a .txt y con un
+           `accept` de .json el selector no dejaba ni elegirlo. Lo que vale es
+           el CONTENIDO, y eso ya se valida al leerlo. */
+        accept=""
+        data-importador="json"
         onChange={async (ev) => {
           const f = ev.target.files && ev.target.files[0];
           ev.target.value = "";
           if (!f) return;
           setAvisoPlan(null);
           try {
-            onImportarDieta(JSON.parse(await f.text()));
+            onImportarDieta(parsearPlan(await f.text()));
             setAvisoPlan({ ok: true, txt: "Plan instalado." });
           } catch (e) {
             setAvisoPlan({ ok: false, txt: e?.message || "No se pudo leer el archivo." });
@@ -9408,6 +9443,41 @@ function FoodDiary({
         <p style={{ color: avisoPlan.ok ? C.dietAccent : C.muscle, fontSize: 12.5, lineHeight: 1.5, margin: "-4px 2px 12px" }}>
           {avisoPlan.txt}
         </p>
+      )}
+
+      {/* Segunda vía: pegar el plan. El móvil renombra y reempaqueta los
+          archivos que pasan por mensajería, así que elegirlos no siempre sale
+          a la primera; pegar el texto no depende de nada de eso. */}
+      {pegando && (
+        <Panel style={{ padding: 14, marginBottom: 12 }}>
+          <Label style={{ marginBottom: 8 }}>Pegar el plan</Label>
+          <textarea
+            value={textoPlan}
+            onChange={(e) => setTextoPlan(e.target.value)}
+            placeholder="Pega aquí el contenido del archivo"
+            rows={5}
+            style={{ width: "100%", fontSize: 16, padding: 11, borderRadius: 11, border: `1px solid ${C.line2}`, background: C.panel2, color: C.chalk, fontFamily: FONT, resize: "vertical" }}
+          />
+          <div className="flex gap-2" style={{ marginTop: 10 }}>
+            <Btn variant="quiet" onClick={() => { setPegando(false); setTextoPlan(""); }}>Cancelar</Btn>
+            <Btn
+              variant="diet"
+              onClick={() => {
+                setAvisoPlan(null);
+                try {
+                  onImportarDieta(parsearPlan(textoPlan));
+                  setAvisoPlan({ ok: true, txt: "Plan instalado." });
+                  setPegando(false);
+                  setTextoPlan("");
+                } catch (e) {
+                  setAvisoPlan({ ok: false, txt: e?.message || "Eso no parece un plan." });
+                }
+              }}
+            >
+              Instalar
+            </Btn>
+          </div>
+        </Panel>
       )}
 
       <DailyFoodSummary consumed={consumed} target={effectiveTarget} />
