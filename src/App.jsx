@@ -2326,7 +2326,23 @@ const NUTRITION_DEFAULT = { profile: null, weights: [], adjustment: null, mealCo
 /* choices: elecciones del plan por fecha; lastChoices: las últimas usadas,
    que sirven de predeterminadas para un día nuevo; overrides: plantilla
    (entreno/descanso) forzada para una fecha concreta. */
-const PLAN_DEFAULT = { choices: {}, lastChoices: {}, overrides: {}, subs: {} };
+/* `activo` decide si la pestaña Dieta parte del plan escrito o va libre.
+
+   **Solo arranca activo en el perfil base.** `DIET_TEMPLATES` es el plan del
+   entrenador del usuario, no una dieta universal: a otra persona que entra con
+   su propio perfil no tiene ningún sentido enseñarle los 2.000 kcal de otro, y
+   hasta el 13/12/2026 los veía y no podía quitárselos de encima. Con el plan
+   apagado, Dieta funciona como registro libre de comidas con el objetivo que
+   salga de la calculadora. */
+const VACIO_MACROS = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
+
+const PLAN_DEFAULT = {
+  choices: {},
+  lastChoices: {},
+  overrides: {},
+  subs: {},
+  activo: PERFIL_ACTIVO === PERFIL_BASE,
+};
 const K_FOOD = k("food:v1"); // registro diario de comidas, indexado por fecha
 const K_FOODS = k("foods:v1"); // alimentos recientes/propios, indexados por id
 const K_PLAN = k("plan:v1"); // elecciones del plan por fecha + plantilla forzada
@@ -8930,6 +8946,7 @@ function FoodDiary({
   onSaveRecentFood,
   onPickChoice,
   onSetPlanSub,
+  onSetPlanActivo,
   onSetTemplate,
   onEditPlanFood,
 }) {
@@ -8944,8 +8961,11 @@ function FoodDiary({
   const dayTarget = targets ? (dayId ? targets.training : targets.rest) : null;
 
   const planFoods = useMemo(() => mergePlanFoods(planFoodOverrides), [planFoodOverrides]);
+  /* Con el plan apagado no hay plantilla: las comidas salen vacías y se llenan
+     con el buscador, igual que lo que hoy es "fuera del plan". */
+  const planActivo = plan.activo !== false;
   const templateId = planTemplateIdFor(selected, schedule, plan.overrides);
-  const template = DIET_TEMPLATES[templateId];
+  const template = planActivo ? DIET_TEMPLATES[templateId] : null;
   const choices = plan.choices?.[selected] || plan.lastChoices || {};
   /* Las sustituciones son SIEMPRE del día concreto: no se arrastran como las
      elecciones, porque cambiar el pollo por ternera un martes no significa
@@ -8962,12 +8982,12 @@ function FoodDiary({
        igualan el MACRO, no las calorías, así que la desviación hay que
        mostrarla, no absorberla. */
   const planTotals = useMemo(
-    () => planDayTotals(templateId, choices, planFoods, subs),
-    [templateId, choices, planFoods, subs]
+    () => (planActivo ? planDayTotals(templateId, choices, planFoods, subs) : VACIO_MACROS),
+    [templateId, choices, planFoods, subs, planActivo]
   );
   const planTotalsBase = useMemo(
-    () => planDayTotals(templateId, choices, planFoods, null),
-    [templateId, choices, planFoods]
+    () => (planActivo ? planDayTotals(templateId, choices, planFoods, null) : VACIO_MACROS),
+    [templateId, choices, planFoods, planActivo]
   );
   const desvioSubs = planTotals.kcal - planTotalsBase.kcal;
 
@@ -8987,7 +9007,9 @@ function FoodDiary({
      resincroniza el diario con el plan que queda vigente. */
   const resyncLoggedPlan = (nextChoices, nextTemplateId, nextSubs = subs) => {
     MEALS.forEach((meal) => {
-      const { entries } = planMealPlan(nextTemplateId, meal, nextChoices, planFoods, nextSubs);
+      const { entries } = planActivo
+        ? planMealPlan(nextTemplateId, meal, nextChoices, planFoods, nextSubs)
+        : { entries: [] };
       (dayLog[meal] || [])
         .filter((it) => it.planKey)
         .forEach((it) => {
@@ -9040,44 +9062,61 @@ function FoodDiary({
     <div>
       <FoodWeekStrip selected={selected} onSelect={setSelected} food={food} />
 
-      <Panel style={{ padding: 14, marginBottom: 12 }}>
-        <div className="flex items-center justify-between">
-          <div style={{ minWidth: 0 }}>
-            <Label>Plan del día</Label>
-            <div style={{ color: C.chalk, fontSize: 14, fontWeight: 700, marginTop: 4 }}>{template.label}</div>
-            <div style={{ color: C.dim, fontSize: 12, marginTop: 2, fontVariantNumeric: "tabular-nums" }}>
-              {planTotals.kcal} kcal · {Math.round(planTotals.protein)}P {Math.round(planTotals.carbs)}C{" "}
-              {Math.round(planTotals.fat)}G
-            </div>
-            {Math.abs(desvioSubs) >= 15 && (
-              <div style={{ color: C.progAccent, fontSize: 11.5, marginTop: 3, fontVariantNumeric: "tabular-nums" }}>
-                {desvioSubs > 0 ? "+" : ""}{desvioSubs} kcal por tus cambios
+      {planActivo ? (
+        <Panel style={{ padding: 14, marginBottom: 12 }}>
+          <div className="flex items-center justify-between">
+            <div style={{ minWidth: 0 }}>
+              <Label>Plan del día</Label>
+              <div style={{ color: C.chalk, fontSize: 14, fontWeight: 700, marginTop: 4 }}>{template.label}</div>
+              <div style={{ color: C.dim, fontSize: 12, marginTop: 2, fontVariantNumeric: "tabular-nums" }}>
+                {planTotals.kcal} kcal · {Math.round(planTotals.protein)}P {Math.round(planTotals.carbs)}C{" "}
+                {Math.round(planTotals.fat)}G
               </div>
-            )}
+              {Math.abs(desvioSubs) >= 15 && (
+                <div style={{ color: C.progAccent, fontSize: 11.5, marginTop: 3, fontVariantNumeric: "tabular-nums" }}>
+                  {desvioSubs > 0 ? "+" : ""}{desvioSubs} kcal por tus cambios
+                </div>
+              )}
+            </div>
+            <button
+              onClick={switchTemplate}
+              style={{ background: "transparent", border: `1px solid ${C.line2}`, borderRadius: 999, padding: "8px 13px", color: C.dietAccent, fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: FONT, flexShrink: 0 }}
+            >
+              Cambiar
+            </button>
           </div>
           <button
-            onClick={switchTemplate}
-            style={{
-              background: "transparent",
-              border: `1px solid ${C.line2}`,
-              borderRadius: 999,
-              padding: "8px 13px",
-              color: C.dietAccent,
-              fontSize: 12,
-              fontWeight: 600,
-              cursor: "pointer",
-              fontFamily: FONT,
-              flexShrink: 0,
-            }}
+            onClick={() => onSetPlanActivo(false)}
+            style={{ background: "none", border: "none", color: C.dim, fontSize: 12, cursor: "pointer", fontFamily: FONT, padding: "10px 0 0" }}
           >
-            Cambiar
+            Quitar este plan
           </button>
-        </div>
-      </Panel>
+        </Panel>
+      ) : (
+        <Panel style={{ padding: 14, marginBottom: 12 }}>
+          <div className="flex items-center justify-between" style={{ gap: 10 }}>
+            <div style={{ minWidth: 0 }}>
+              <Label>Sin plan</Label>
+              <p style={{ color: C.muted, fontSize: 12.5, lineHeight: 1.5, margin: "5px 0 0" }}>
+                Apunta lo que comas y la app lleva la cuenta. El objetivo sale de la
+                calculadora, en Progreso.
+              </p>
+            </div>
+            <button
+              onClick={() => onSetPlanActivo(true)}
+              style={{ background: "transparent", border: `1px solid ${C.line2}`, borderRadius: 999, padding: "8px 13px", color: C.dietAccent, fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: FONT, flexShrink: 0 }}
+            >
+              Usar un plan
+            </button>
+          </div>
+        </Panel>
+      )}
 
       <DailyFoodSummary consumed={consumed} target={effectiveTarget} />
       {MEALS.map((meal) => {
-        const { entries, groups } = planMealPlan(templateId, meal, choices, planFoods, subs);
+        const { entries, groups } = planActivo
+          ? planMealPlan(templateId, meal, choices, planFoods, subs)
+          : { entries: [], groups: [] };
         return (
           <MealCard
             key={meal}
@@ -9138,6 +9177,7 @@ function DietaView({
   planFoodOverrides,
   onPickChoice,
   onSetPlanSub,
+  onSetPlanActivo,
   onSetTemplate,
   onEditPlanFood,
 }) {
@@ -9215,6 +9255,7 @@ function DietaView({
         planFoodOverrides={planFoodOverrides}
         onPickChoice={onPickChoice}
         onSetPlanSub={onSetPlanSub}
+        onSetPlanActivo={onSetPlanActivo}
         onSetTemplate={onSetTemplate}
         onEditPlanFood={onEditPlanFood}
       />
@@ -9696,6 +9737,15 @@ export default function App() {
     });
   }, []);
 
+  /* Encender o apagar el plan escrito para este perfil. */
+  const setPlanActivo = useCallback((activo) => {
+    setPlan((prev) => {
+      const next = { ...prev, activo };
+      saveKey(K_PLAN, next);
+      return next;
+    });
+  }, []);
+
   /* Forzar plantilla (entreno/descanso) para una fecha concreta. */
   const setPlanTemplate = useCallback((dateISO, templateId) => {
     setPlan((prev) => {
@@ -9946,6 +9996,7 @@ export default function App() {
                 planFoodOverrides={planFoodOverrides}
                 onPickChoice={pickPlanChoice}
                 onSetPlanSub={setPlanSub}
+                onSetPlanActivo={setPlanActivo}
                 onSetTemplate={setPlanTemplate}
                 onEditPlanFood={editPlanFood}
               />
