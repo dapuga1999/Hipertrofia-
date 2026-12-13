@@ -9334,6 +9334,15 @@ function FoodDiary({
             </button>
           </div>
           <div className="flex" style={{ gap: 14, marginTop: 10, flexWrap: "wrap" }}>
+            {/* Importar tiene que estar AQUÍ también. Estaba solo en el bloque
+                "sin plan", así que quien ya tenía uno activo no encontraba cómo
+                cambiarlo y acababa pulsando "Exportar", que hace lo contrario. */}
+            <button
+              onClick={() => planRef.current && planRef.current.click()}
+              style={{ background: "none", border: "none", color: C.dietAccent, fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: FONT, padding: 0 }}
+            >
+              Importar otro plan
+            </button>
             <button
               onClick={() => onSetPlanActivo(false)}
               style={{ background: "none", border: "none", color: C.dim, fontSize: 12, cursor: "pointer", fontFamily: FONT, padding: 0 }}
@@ -9344,7 +9353,7 @@ function FoodDiary({
               onClick={() => exportarPlan()}
               style={{ background: "none", border: "none", color: C.dim, fontSize: 12, cursor: "pointer", fontFamily: FONT, padding: 0 }}
             >
-              Exportar
+              Guardar una copia
             </button>
             {dietaPropia && (
               <button
