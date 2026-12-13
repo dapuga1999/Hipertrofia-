@@ -636,6 +636,37 @@ en el catálogo ni en el gimnasio de la persona. `generarRutina` devuelve
   días, los tres días muestran los ejercicios generados, y **el perfil del
   usuario sigue con la rutina de su entrenador**.
 
+### Regiones y patrones (13/12/2026)
+
+El usuario vio que un día de pecho le salía con press de banca y press plano
+convergente —lo mismo— y el de hombro con tres elevaciones laterales. De ahí
+dos piezas que no se pueden quitar:
+
+- **`pattern`, el quinto campo de `EX_TAGS`.** Un patrón de movimiento solo
+  puede salir una vez por día. Press de banca y press convergente son los dos
+  `press-horizontal`: juntos repiten, no dan variedad.
+- **`REGIONES`: las plantillas de día usan GRUPOS, no músculos finos.** Pedir
+  "pecho" no es pedir tres presses planos: es pecho superior y pecho medio. Y
+  "hombro" son las tres cabezas del deltoides. El generador rota por las
+  regiones de cada grupo, y en la primera pasada **da DOS ejercicios a los
+  grupos con varias regiones**, para que el día toque al menos dos. Sin eso, el
+  hombro se quedaba en elevaciones laterales y nada más.
+- `MIN_EJERCICIOS_DIA` (6): con 5 días cada grupo aparece dos o tres veces y su
+  volumen semanal se repartía tan fino que salían días de 4 ejercicios y 12
+  series. Si el día se queda corto, se rellena por el grupo con más volumen
+  pendiente.
+- **La pasada que relaja el filtro de patrones se limita al MÍNIMO, no al
+  máximo.** Cuando llegaba hasta `MAX_EJERCICIOS_DIA` colaba peso muerto
+  rumano con barra y con mancuernas en el mismo día. Existe para que un grupo
+  con pocos ejercicios disponibles (en casa) no se quede corto solo por no
+  repetir patrón.
+- `GRUPOS_GRANDES` y `MUSCULOS_GRANDES` son listas distintas a propósito:
+  "hombro" es un grupo pequeño en volumen, pero dentro de él ninguna cabeza se
+  entrena con compuestos.
+- Barrido de las **180 combinaciones** (días × nivel × material × énfasis): sin
+  ejercicios repetidos en un día, material siempre correcto, volumen entre 40 y
+  140 series y ningún día por debajo de 4 ejercicios.
+
 ### Lo que la revisión de las rutinas generadas destapó
 
 Generar rutinas y leerlas encontró errores que ni compilar ni los tests

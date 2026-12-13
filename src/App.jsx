@@ -3345,7 +3345,12 @@ function dayIdFor(dateISO, schedule) {
    ETIQUETAS PARA EL GENERADOR
 
    `[objetivo principal, objetivo secundario|null, compuesto|aislamiento,
-   material]` por ejercicio.
+   material, patrón de movimiento]` por ejercicio.
+
+   **El patrón existe para que no salgan dos veces el mismo ejercicio con otro
+   nombre.** El press de banca con barra y el press plano convergente son los
+   dos `press-horizontal`: ponerlos juntos en un día de pecho es repetir, no
+   dar variedad. Lo mismo con tres elevaciones laterales seguidas.
 
    **El segundo objetivo no es decoración.** Un remo es dorsal pero también
    trabaja trapecio medio y romboides; una búlgara es cuádriceps pero da tanto
@@ -3368,104 +3373,104 @@ function dayIdFor(dateISO, schedule) {
    que el usuario revise la clasificación.
    -------------------------------------------------------------------------- */
 const EX_TAGS = {
-  "ab-wheel-rollout": ["core", null, "aislamiento", "corporal"],
-  "back-extension": ["lumbar", null, "aislamiento", "corporal"],
-  "band-hip-abduction-standing": ["gluteo", null, "aislamiento", "banda"],
-  "barbell-back-squat": ["cuadriceps", "gluteo", "compuesto", "barra"],
-  "barbell-bench-press": ["pecho", null, "compuesto", "barra"],
-  "barbell-curl": ["biceps", null, "aislamiento", "barra"],
-  "barbell-row": ["dorsal", "espalda-alta", "compuesto", "barra"],
-  "barbell-shrug": ["espalda-alta", null, "aislamiento", "barra"],
-  "bayesian-curl": ["biceps", null, "aislamiento", "polea"],
-  "bench-dips": ["triceps", null, "compuesto", "corporal"],
-  "bulgarian-split-squat": ["cuadriceps", "gluteo", "compuesto", "mancuerna"],
-  "cable-crossover": ["pecho", null, "aislamiento", "polea"],
-  "cable-crunch": ["core", null, "aislamiento", "polea"],
-  "cable-curl": ["biceps", null, "aislamiento", "polea"],
-  "cable-fly": ["pecho", null, "aislamiento", "polea"],
-  "cable-glute-kickback": ["gluteo", null, "aislamiento", "polea"],
-  "cable-lateral-raise": ["hombro-lateral", null, "aislamiento", "polea"],
-  "cable-pullover": ["dorsal", null, "compuesto", "polea"],
-  "calf-raise": ["gemelo", null, "aislamiento", "maquina"],
-  "chest-supported-row": ["espalda-alta", "dorsal", "compuesto", "maquina"],
-  "close-grip-bench-press": ["triceps", null, "compuesto", "barra"],
-  "close-grip-pulldown-supinated": ["dorsal", null, "compuesto", "polea"],
-  "concentration-curl": ["biceps", null, "aislamiento", "mancuerna"],
-  "conventional-deadlift": ["isquios", "gluteo", "compuesto", "barra"],
-  "converging-chest-press": ["pecho", null, "compuesto", "maquina"],
-  "dead-bug": ["core", null, "aislamiento", "corporal"],
-  "decline-bench-press": ["pecho", null, "compuesto", "barra"],
-  "diamond-pushup": ["triceps", null, "compuesto", "corporal"],
-  "dips-chest": ["pecho", null, "compuesto", "corporal"],
-  "drag-curl": ["biceps", null, "aislamiento", "barra"],
-  "dumbbell-bench-press": ["pecho", null, "compuesto", "mancuerna"],
-  "dumbbell-curl": ["biceps", null, "aislamiento", "mancuerna"],
-  "dumbbell-lunge": ["cuadriceps", "gluteo", "compuesto", "mancuerna"],
-  "dumbbell-pullover": ["pecho", "dorsal", "compuesto", "mancuerna"],
-  "dumbbell-romanian-deadlift": ["isquios", "gluteo", "compuesto", "mancuerna"],
-  "face-pull": ["hombro-posterior", null, "aislamiento", "polea"],
-  "farmers-walk": ["antebrazo", null, "compuesto", "mancuerna"],
-  "flat-dumbbell-fly": ["pecho", null, "aislamiento", "mancuerna"],
-  "front-raise": ["hombro-frontal", null, "aislamiento", "mancuerna"],
-  "glute-bridge": ["gluteo", null, "compuesto", "corporal"],
-  "goblet-squat": ["cuadriceps", "gluteo", "compuesto", "mancuerna"],
-  "good-morning": ["isquios", "lumbar", "aislamiento", "barra"],
-  "hack-squat": ["cuadriceps", "gluteo", "compuesto", "maquina"],
-  "hammer-curl": ["antebrazo", null, "aislamiento", "mancuerna"],
-  "hanging-leg-raise": ["core", null, "aislamiento", "corporal"],
-  "hip-abduction": ["gluteo", null, "aislamiento", "maquina"],
-  "hip-thrust": ["gluteo", null, "compuesto", "barra"],
-  "incline-barbell-press": ["pecho-superior", "pecho", "compuesto", "barra"],
-  "incline-dumbbell-curl": ["biceps", null, "aislamiento", "mancuerna"],
-  "incline-dumbbell-press": ["pecho-superior", "pecho", "compuesto", "mancuerna"],
-  "lat-pulldown": ["dorsal", null, "compuesto", "polea"],
-  "lateral-raise": ["hombro-lateral", null, "aislamiento", "mancuerna"],
-  "leg-extension": ["cuadriceps", null, "aislamiento", "maquina"],
-  "leg-press": ["cuadriceps", "gluteo", "compuesto", "maquina"],
-  "leg-press-calf-raise": ["gemelo", null, "compuesto", "maquina"],
-  "lying-leg-curl": ["isquios", null, "aislamiento", "maquina"],
-  "machine-chest-press": ["pecho", null, "compuesto", "maquina"],
-  "machine-lateral-raise": ["hombro-lateral", null, "aislamiento", "maquina"],
-  "machine-row": ["dorsal", "espalda-alta", "compuesto", "maquina"],
-  "machine-triceps-dip": ["triceps", null, "compuesto", "maquina"],
-  "nordic-curl": ["isquios", null, "aislamiento", "corporal"],
-  "overhead-press": ["hombro-frontal", null, "compuesto", "barra"],
-  "overhead-triceps-extension": ["triceps", null, "aislamiento", "polea"],
-  "pec-deck": ["pecho", null, "aislamiento", "maquina"],
-  "plank": ["core", null, "aislamiento", "corporal"],
-  "preacher-curl": ["biceps", null, "aislamiento", "barra"],
-  "pull-up": ["dorsal", null, "compuesto", "corporal"],
-  "pullup-neutral-pulldown": ["dorsal", null, "compuesto", "polea"],
-  "rear-delt-fly-dumbbell": ["hombro-posterior", null, "aislamiento", "mancuerna"],
-  "reverse-curl-barbell": ["antebrazo", null, "aislamiento", "barra"],
-  "reverse-pec-deck": ["hombro-posterior", null, "aislamiento", "maquina"],
-  "reverse-wrist-curl": ["antebrazo", null, "aislamiento", "mancuerna"],
-  "romanian-deadlift": ["isquios", "gluteo", "compuesto", "barra"],
-  "russian-twist": ["core", null, "aislamiento", "mancuerna"],
-  "seal-row": ["dorsal", "espalda-alta", "aislamiento", "barra"],
-  "seated-cable-row": ["espalda-alta", "dorsal", "compuesto", "polea"],
-  "seated-calf-raise": ["gemelo", null, "aislamiento", "maquina"],
-  "seated-leg-curl": ["isquios", null, "aislamiento", "maquina"],
-  "side-plank": ["core", null, "aislamiento", "corporal"],
-  "single-arm-dumbbell-row": ["dorsal", "espalda-alta", "compuesto", "mancuerna"],
-  "single-leg-dumbbell-calf-raise": ["gemelo", null, "aislamiento", "mancuerna"],
-  "skull-crusher": ["triceps", null, "aislamiento", "barra"],
-  "smith-machine-press": ["pecho", null, "compuesto", "maquina"],
-  "spider-curl": ["biceps", null, "aislamiento", "mancuerna"],
-  "standing-calf-raise-machine": ["gemelo", null, "aislamiento", "maquina"],
-  "step-up": ["gluteo", "cuadriceps", "aislamiento", "mancuerna"],
-  "stiff-leg-deadlift": ["isquios", "gluteo", "compuesto", "barra"],
-  "straight-arm-pulldown": ["dorsal", null, "compuesto", "polea"],
-  "sumo-squat": ["gluteo", "aductor", "compuesto", "mancuerna"],
-  "t-bar-row": ["dorsal", "espalda-alta", "compuesto", "maquina"],
-  "triceps-kickback": ["triceps", null, "aislamiento", "mancuerna"],
-  "triceps-pressdown": ["triceps", null, "aislamiento", "polea"],
-  "unilateral-cable-row": ["dorsal", "espalda-alta", "compuesto", "polea"],
-  "unilateral-lat-pulldown": ["dorsal", null, "compuesto", "polea"],
-  "unilateral-machine-row": ["dorsal", "espalda-alta", "compuesto", "maquina"],
-  "unilateral-triceps-extension": ["triceps", null, "aislamiento", "polea"],
-  "upright-row": ["hombro-lateral", "espalda-alta", "compuesto", "polea"],
-  "wrist-curl": ["antebrazo", null, "aislamiento", "barra"],
+  "ab-wheel-rollout": ["core", null, "aislamiento", "corporal", "core"],
+  "back-extension": ["lumbar", null, "aislamiento", "corporal", "core"],
+  "band-hip-abduction-standing": ["gluteo", null, "aislamiento", "banda", "abduccion"],
+  "barbell-back-squat": ["cuadriceps", "gluteo", "compuesto", "barra", "sentadilla"],
+  "barbell-bench-press": ["pecho", null, "compuesto", "barra", "press-horizontal"],
+  "barbell-curl": ["biceps", null, "aislamiento", "barra", "curl"],
+  "barbell-row": ["dorsal", "espalda-alta", "compuesto", "barra", "traccion-horizontal"],
+  "barbell-shrug": ["espalda-alta", null, "aislamiento", "barra", "encogimiento"],
+  "bayesian-curl": ["biceps", null, "aislamiento", "polea", "curl"],
+  "bench-dips": ["triceps", null, "compuesto", "corporal", "fondo"],
+  "bulgarian-split-squat": ["cuadriceps", "gluteo", "compuesto", "mancuerna", "zancada"],
+  "cable-crossover": ["pecho", null, "aislamiento", "polea", "apertura"],
+  "cable-crunch": ["core", null, "aislamiento", "polea", "core"],
+  "cable-curl": ["biceps", null, "aislamiento", "polea", "curl"],
+  "cable-fly": ["pecho", null, "aislamiento", "polea", "apertura"],
+  "cable-glute-kickback": ["gluteo", null, "aislamiento", "polea", "abduccion"],
+  "cable-lateral-raise": ["hombro-lateral", null, "aislamiento", "polea", "elev-lateral"],
+  "cable-pullover": ["dorsal", null, "compuesto", "polea", "pullover"],
+  "calf-raise": ["gemelo", null, "aislamiento", "maquina", "gemelo"],
+  "chest-supported-row": ["espalda-alta", "dorsal", "compuesto", "maquina", "traccion-horizontal"],
+  "close-grip-bench-press": ["triceps", null, "compuesto", "barra", "press-horizontal"],
+  "close-grip-pulldown-supinated": ["dorsal", null, "compuesto", "polea", "traccion-vertical"],
+  "concentration-curl": ["biceps", null, "aislamiento", "mancuerna", "curl"],
+  "conventional-deadlift": ["isquios", "gluteo", "compuesto", "barra", "bisagra"],
+  "converging-chest-press": ["pecho", null, "compuesto", "maquina", "press-horizontal"],
+  "dead-bug": ["core", null, "aislamiento", "corporal", "core"],
+  "decline-bench-press": ["pecho", null, "compuesto", "barra", "press-horizontal"],
+  "diamond-pushup": ["triceps", null, "compuesto", "corporal", "fondo"],
+  "dips-chest": ["pecho", null, "compuesto", "corporal", "fondo"],
+  "drag-curl": ["biceps", null, "aislamiento", "barra", "curl"],
+  "dumbbell-bench-press": ["pecho", null, "compuesto", "mancuerna", "press-horizontal"],
+  "dumbbell-curl": ["biceps", null, "aislamiento", "mancuerna", "curl"],
+  "dumbbell-lunge": ["cuadriceps", "gluteo", "compuesto", "mancuerna", "zancada"],
+  "dumbbell-pullover": ["pecho", "dorsal", "compuesto", "mancuerna", "pullover"],
+  "dumbbell-romanian-deadlift": ["isquios", "gluteo", "compuesto", "mancuerna", "bisagra"],
+  "face-pull": ["hombro-posterior", null, "aislamiento", "polea", "elev-posterior"],
+  "farmers-walk": ["antebrazo", null, "compuesto", "mancuerna", "antebrazo"],
+  "flat-dumbbell-fly": ["pecho", null, "aislamiento", "mancuerna", "apertura"],
+  "front-raise": ["hombro-frontal", null, "aislamiento", "mancuerna", "elev-frontal"],
+  "glute-bridge": ["gluteo", null, "compuesto", "corporal", "empuje-cadera"],
+  "goblet-squat": ["cuadriceps", "gluteo", "compuesto", "mancuerna", "sentadilla"],
+  "good-morning": ["isquios", "lumbar", "aislamiento", "barra", "bisagra"],
+  "hack-squat": ["cuadriceps", "gluteo", "compuesto", "maquina", "sentadilla"],
+  "hammer-curl": ["antebrazo", null, "aislamiento", "mancuerna", "curl"],
+  "hanging-leg-raise": ["core", null, "aislamiento", "corporal", "core"],
+  "hip-abduction": ["gluteo", null, "aislamiento", "maquina", "abduccion"],
+  "hip-thrust": ["gluteo", null, "compuesto", "barra", "empuje-cadera"],
+  "incline-barbell-press": ["pecho-superior", "pecho", "compuesto", "barra", "press-inclinado"],
+  "incline-dumbbell-curl": ["biceps", null, "aislamiento", "mancuerna", "curl"],
+  "incline-dumbbell-press": ["pecho-superior", "pecho", "compuesto", "mancuerna", "press-inclinado"],
+  "lat-pulldown": ["dorsal", null, "compuesto", "polea", "traccion-vertical"],
+  "lateral-raise": ["hombro-lateral", null, "aislamiento", "mancuerna", "elev-lateral"],
+  "leg-extension": ["cuadriceps", null, "aislamiento", "maquina", "ext-rodilla"],
+  "leg-press": ["cuadriceps", "gluteo", "compuesto", "maquina", "sentadilla"],
+  "leg-press-calf-raise": ["gemelo", null, "compuesto", "maquina", "gemelo"],
+  "lying-leg-curl": ["isquios", null, "aislamiento", "maquina", "curl-femoral"],
+  "machine-chest-press": ["pecho", null, "compuesto", "maquina", "press-horizontal"],
+  "machine-lateral-raise": ["hombro-lateral", null, "aislamiento", "maquina", "elev-lateral"],
+  "machine-row": ["dorsal", "espalda-alta", "compuesto", "maquina", "traccion-horizontal"],
+  "machine-triceps-dip": ["triceps", null, "compuesto", "maquina", "fondo"],
+  "nordic-curl": ["isquios", null, "aislamiento", "corporal", "curl-femoral"],
+  "overhead-press": ["hombro-frontal", null, "compuesto", "barra", "press-vertical"],
+  "overhead-triceps-extension": ["triceps", null, "aislamiento", "polea", "ext-triceps"],
+  "pec-deck": ["pecho", null, "aislamiento", "maquina", "apertura"],
+  "plank": ["core", null, "aislamiento", "corporal", "core"],
+  "preacher-curl": ["biceps", null, "aislamiento", "barra", "curl"],
+  "pull-up": ["dorsal", null, "compuesto", "corporal", "traccion-vertical"],
+  "pullup-neutral-pulldown": ["dorsal", null, "compuesto", "polea", "traccion-vertical"],
+  "rear-delt-fly-dumbbell": ["hombro-posterior", null, "aislamiento", "mancuerna", "elev-posterior"],
+  "reverse-curl-barbell": ["antebrazo", null, "aislamiento", "barra", "curl"],
+  "reverse-pec-deck": ["hombro-posterior", null, "aislamiento", "maquina", "apertura"],
+  "reverse-wrist-curl": ["antebrazo", null, "aislamiento", "mancuerna", "antebrazo"],
+  "romanian-deadlift": ["isquios", "gluteo", "compuesto", "barra", "bisagra"],
+  "russian-twist": ["core", null, "aislamiento", "mancuerna", "core"],
+  "seal-row": ["dorsal", "espalda-alta", "aislamiento", "barra", "traccion-horizontal"],
+  "seated-cable-row": ["espalda-alta", "dorsal", "compuesto", "polea", "traccion-horizontal"],
+  "seated-calf-raise": ["gemelo", null, "aislamiento", "maquina", "gemelo"],
+  "seated-leg-curl": ["isquios", null, "aislamiento", "maquina", "curl-femoral"],
+  "side-plank": ["core", null, "aislamiento", "corporal", "core"],
+  "single-arm-dumbbell-row": ["dorsal", "espalda-alta", "compuesto", "mancuerna", "traccion-horizontal"],
+  "single-leg-dumbbell-calf-raise": ["gemelo", null, "aislamiento", "mancuerna", "gemelo"],
+  "skull-crusher": ["triceps", null, "aislamiento", "barra", "ext-triceps"],
+  "smith-machine-press": ["pecho", null, "compuesto", "maquina", "press-horizontal"],
+  "spider-curl": ["biceps", null, "aislamiento", "mancuerna", "curl"],
+  "standing-calf-raise-machine": ["gemelo", null, "aislamiento", "maquina", "gemelo"],
+  "step-up": ["gluteo", "cuadriceps", "aislamiento", "mancuerna", "zancada"],
+  "stiff-leg-deadlift": ["isquios", "gluteo", "compuesto", "barra", "bisagra"],
+  "straight-arm-pulldown": ["dorsal", null, "compuesto", "polea", "pullover"],
+  "sumo-squat": ["gluteo", "aductor", "compuesto", "mancuerna", "sentadilla"],
+  "t-bar-row": ["dorsal", "espalda-alta", "compuesto", "maquina", "traccion-horizontal"],
+  "triceps-kickback": ["triceps", null, "aislamiento", "mancuerna", "ext-triceps"],
+  "triceps-pressdown": ["triceps", null, "aislamiento", "polea", "ext-triceps"],
+  "unilateral-cable-row": ["dorsal", "espalda-alta", "compuesto", "polea", "traccion-horizontal"],
+  "unilateral-lat-pulldown": ["dorsal", null, "compuesto", "polea", "traccion-vertical"],
+  "unilateral-machine-row": ["dorsal", "espalda-alta", "compuesto", "maquina", "traccion-horizontal"],
+  "unilateral-triceps-extension": ["triceps", null, "aislamiento", "polea", "ext-triceps"],
+  "upright-row": ["hombro-lateral", "espalda-alta", "compuesto", "polea", "elev-lateral"],
+  "wrist-curl": ["antebrazo", null, "aislamiento", "barra", "antebrazo"],
 };
 
 const TARGETS = [
@@ -3485,7 +3490,7 @@ const MATERIAL = {
 
 const tagsDe = (id) => {
   const t = EX_TAGS[id];
-  return t ? { target: t[0], target2: t[1], kind: t[2], equip: t[3] } : null;
+  return t ? { target: t[0], target2: t[1], kind: t[2], equip: t[3], pattern: t[4] } : null;
 };
 
 /* ----------------------------------------------------------------------------
@@ -3501,10 +3506,19 @@ const tagsDe = (id) => {
 /* Series semanales por músculo. Los "grandes" aguantan y necesitan más
    volumen que los pequeños, que además reciben trabajo indirecto de todos los
    compuestos. */
-const MUSCULOS_GRANDES = ["pecho", "dorsal", "cuadriceps", "isquios", "gluteo"];
+/* Grupos que aguantan más volumen, y músculos (regiones) en los que el
+   ejercicio principal es compuesto. Son listas distintas a propósito: "hombro"
+   es un grupo pequeño, pero dentro de él ninguna cabeza se entrena con
+   compuestos. */
+const GRUPOS_GRANDES = ["pecho", "espalda", "cuadriceps", "isquios", "gluteo"];
+const MUSCULOS_GRANDES = ["pecho", "pecho-superior", "dorsal", "espalda-alta", "cuadriceps", "isquios", "gluteo"];
 /* Tope de ejercicios por sesión. Más de ocho y la sesión se va de hora y
    cuarto, que es justo lo que nadie sostiene. */
 const MAX_EJERCICIOS_DIA = 8;
+/* Y un mínimo: un día de 4 ejercicios y 12 series se queda corto. Pasaba con
+   5 días, donde cada grupo aparece dos o tres veces y su volumen semanal se
+   reparte tan fino que tocaba a un ejercicio por grupo. */
+const MIN_EJERCICIOS_DIA = 6;
 const VOLUMEN = {
   principiante: { grande: 10, pequeno: 6 },
   intermedio: { grande: 14, pequeno: 9 },
@@ -3515,35 +3529,56 @@ const VOLUMEN = {
    son repartos estándar (empuje/tirón/pierna, torso/pierna) escritos a mano
    porque lo que importa es que cada músculo caiga 1-2 veces por semana y que
    no se junten dos días seguidos del mismo sitio. */
+/* Un grupo se reparte entre sus REGIONES. Pedir "pecho" no es pedir tres
+   presses planos: es pecho superior y pecho medio/bajo. Pedir "hombro" no es
+   tres elevaciones laterales: son las tres cabezas del deltoides.
+
+   El generador rota por las regiones de cada grupo, así que el primer
+   ejercicio va a la primera, el segundo a la segunda y así. Lo pidió el
+   usuario el 13/12/2026 viendo que un día de pecho le salía con press de banca
+   y press convergente, y el de hombro con tres elevaciones laterales. */
+const REGIONES = {
+  pecho: ["pecho", "pecho-superior"],
+  espalda: ["dorsal", "espalda-alta"],
+  hombro: ["hombro-lateral", "hombro-posterior", "hombro-frontal"],
+  biceps: ["biceps"],
+  triceps: ["triceps"],
+  cuadriceps: ["cuadriceps"],
+  isquios: ["isquios"],
+  gluteo: ["gluteo"],
+  gemelo: ["gemelo"],
+  core: ["core"],
+};
+
 const PLANTILLAS_DIAS = {
   2: [
-    ["pecho", "dorsal", "cuadriceps", "hombro-lateral", "biceps"],
-    ["isquios", "gluteo", "espalda-alta", "triceps", "gemelo"],
+    ["pecho", "espalda", "cuadriceps", "hombro", "biceps"],
+    ["isquios", "gluteo", "espalda", "triceps", "gemelo"],
   ],
   3: [
-    ["pecho", "hombro-lateral", "triceps"],
-    ["dorsal", "espalda-alta", "hombro-posterior", "biceps"],
+    ["pecho", "hombro", "triceps"],
+    ["espalda", "hombro", "biceps"],
     ["cuadriceps", "isquios", "gluteo", "gemelo"],
   ],
   4: [
-    ["pecho", "hombro-lateral", "triceps"],
+    ["pecho", "hombro", "triceps"],
     ["cuadriceps", "gluteo", "gemelo"],
-    ["dorsal", "espalda-alta", "hombro-posterior", "biceps"],
+    ["espalda", "hombro", "biceps"],
     ["isquios", "gluteo", "core"],
   ],
   5: [
-    ["pecho", "hombro-lateral", "biceps"],
-    ["dorsal", "espalda-alta", "triceps"],
+    ["pecho", "hombro", "biceps"],
+    ["espalda", "hombro", "triceps"],
     ["cuadriceps", "gluteo", "gemelo"],
-    ["pecho", "hombro-posterior", "biceps"],
-    ["dorsal", "triceps", "isquios", "gluteo"],
+    ["pecho", "hombro", "biceps"],
+    ["espalda", "triceps", "isquios", "gluteo"],
   ],
   6: [
-    ["pecho", "hombro-lateral", "triceps"],
-    ["dorsal", "espalda-alta", "biceps"],
+    ["pecho", "hombro", "triceps"],
+    ["espalda", "hombro", "biceps"],
     ["cuadriceps", "gluteo", "gemelo"],
-    ["pecho", "hombro-posterior", "triceps"],
-    ["dorsal", "espalda-alta", "biceps"],
+    ["pecho", "hombro", "triceps"],
+    ["espalda", "hombro", "biceps"],
     ["isquios", "gluteo", "core"],
   ],
 };
@@ -3577,14 +3612,14 @@ const NOMBRE_MUSCULO = {
 function volumenSemanal(nivel, enfasis) {
   const base = VOLUMEN[nivel] || VOLUMEN.intermedio;
   const out = {};
-  for (const m of Object.keys(NOMBRE_MUSCULO)) {
-    out[m] = MUSCULOS_GRANDES.includes(m) ? base.grande : base.pequeno;
+  for (const g of Object.keys(REGIONES)) {
+    out[g] = GRUPOS_GRANDES.includes(g) ? base.grande : base.pequeno;
   }
-  const foco = (enfasis || []).filter((m) => out[m] != null);
-  for (const m of foco) out[m] = Math.round(out[m] * 1.5);
+  const foco = (enfasis || []).filter((g) => out[g] != null);
+  for (const g of foco) out[g] = Math.round(out[g] * 1.5);
   if (foco.length) {
-    for (const m of MUSCULOS_GRANDES) {
-      if (!foco.includes(m)) out[m] = Math.max(6, Math.round(out[m] * 0.75));
+    for (const g of GRUPOS_GRANDES) {
+      if (!foco.includes(g)) out[g] = Math.max(6, Math.round(out[g] * 0.75));
     }
   }
   return out;
@@ -3596,7 +3631,7 @@ function volumenSemanal(nivel, enfasis) {
    más de dos veces, para que la rutina no sea el mismo movimiento cinco veces
    con otro nombre. El primero de cada músculo es compuesto siempre que haya
    uno disponible, porque es donde se puede cargar de verdad. */
-function elegirEjercicios(musculo, seriesObjetivo, material, usados, customExercises, enEsteDia, soloAislamiento) {
+function elegirEjercicios(musculo, seriesObjetivo, material, usados, customExercises, enEsteDia, soloAislamiento, patronesUsados) {
   const disponible = MATERIAL[material] || MATERIAL.completo;
   const todos = mergeExercises(customExercises);
   const candidatos = Object.keys(EX_TAGS)
@@ -3624,7 +3659,11 @@ function elegirEjercicios(musculo, seriesObjetivo, material, usados, customExerc
        un músculo lo elegía como principal y otro del mismo día lo repescaba
        por su objetivo secundario. */
     .filter((x) => !(enEsteDia && enEsteDia.has(x.id)))
-    .filter((x) => !soloAislamiento || x.kind === "aislamiento");
+    .filter((x) => !soloAislamiento || x.kind === "aislamiento")
+    /* Un patrón de movimiento, una vez por día. Press de banca y press plano
+       convergente son los dos press horizontal: juntos no dan variedad,
+       repiten. Igual que tres elevaciones laterales seguidas. */
+    .filter((x) => !(patronesUsados && x.pattern && patronesUsados.has(x.pattern)));
 
   if (!candidatos.length) return [];
   // 3 series por ejercicio, como mucho 3 ejercicios por músculo y día.
@@ -3663,7 +3702,7 @@ function generarRutina({ dias = 4, nivel = "intermedio", enfasis = [], material 
   plantilla.forEach((ms) => ms.forEach((m) => (apariciones[m] = (apariciones[m] || 0) + 1)));
 
   const usados = {};
-  const days = plantilla.map((musculos, i) => {
+  const days = plantilla.map((grupos, i) => {
     const slots = [];
     /* Series que le faltan a cada músculo EN ESTE DÍA. Se va descontando a
        medida que se eligen ejercicios, y un ejercicio descuenta también de su
@@ -3674,28 +3713,40 @@ function generarRutina({ dias = 4, nivel = "intermedio", enfasis = [], material 
        más de espalda alta. Así salían días de 36 series y semanas de 117,
        cuando la rutina del propio usuario tiene 98 en cinco días. */
     const pendiente = {};
-    for (const m of musculos) pendiente[m] = volumen[m] / (apariciones[m] || 1);
-    const porMusculo = {};
+    for (const g of grupos) pendiente[g] = volumen[g] / (apariciones[g] || 1);
+    const porGrupo = {};
     const enEsteDia = new Set();
+    const patronesUsados = new Set();
+    /* Por qué región va el siguiente ejercicio de cada grupo. Rotando, el día
+       de pecho sale con una región y luego la otra en vez de tres presses
+       planos, y el de hombro toca las tres cabezas. */
+    const turno = {};
 
     const compuestosDe = {};
-    const anadir = (m) => {
-      if ((porMusculo[m] || 0) >= 3 || slots.length >= MAX_EJERCICIOS_DIA) return false;
-      /* Como mucho dos compuestos por músculo y día: el tercero tiene que ser
-         aislamiento. Si no, el día de isquios salía con peso muerto
-         convencional, rumano con barra y rumano con mancuernas, que son el
-         mismo movimiento tres veces. */
-      const soloAislamiento = (compuestosDe[m] || 0) >= 2;
-      const [e] = elegirEjercicios(m, 3, material, usados, customExercises, enEsteDia, soloAislamiento);
+    const anadir = (g, relajado) => {
+      if ((porGrupo[g] || 0) >= 3 || slots.length >= MAX_EJERCICIOS_DIA) return false;
+      const regiones = REGIONES[g] || [g];
+      // Se intenta por la región que toca y, si no sale nada, por las demás.
+      const orden = [];
+      for (let k = 0; k < regiones.length; k++) orden.push(regiones[(turno[g] || 0 + k) % regiones.length]);
+      for (let k = 1; k < regiones.length; k++) orden.push(regiones[((turno[g] || 0) + k) % regiones.length]);
+      let m = null;
+      let e = null;
+      for (const r of [...new Set(orden)]) {
+        const soloAisl = (compuestosDe[g] || 0) >= 2;
+        const [cand] = elegirEjercicios(r, 3, material, usados, customExercises, enEsteDia, soloAisl, relajado ? null : patronesUsados);
+        if (cand) { m = r; e = cand; break; }
+      }
       if (!e) return false;
+      turno[g] = ((turno[g] || 0) + 1) % regiones.length;
       usados[e.id] = (usados[e.id] || 0) + 1;
       enEsteDia.add(e.id);
-      porMusculo[m] = (porMusculo[m] || 0) + 1;
-      if (e.kind === "compuesto") compuestosDe[m] = (compuestosDe[m] || 0) + 1;
+      if (e.pattern) patronesUsados.add(e.pattern);
+      porGrupo[g] = (porGrupo[g] || 0) + 1;
+      if (e.kind === "compuesto") compuestosDe[g] = (compuestosDe[g] || 0) + 1;
       const par = paramsPara(e.kind);
       slots.push({ ex: e.id, ...par });
-      pendiente[m] -= par.sets;
-      if (e.target2 && pendiente[e.target2] != null) pendiente[e.target2] -= par.sets / 2;
+      pendiente[g] -= par.sets;
       return true;
     };
 
@@ -3703,32 +3754,67 @@ function generarRutina({ dias = 4, nivel = "intermedio", enfasis = [], material 
        segunda reparte lo que falte. Sin esto, el tope de ejercicios por sesión
        se comía siempre al último músculo de la lista: los días de espalda
        salían sin un solo curl de bíceps. */
-    for (const m of musculos) anadir(m);
+    /* Primera pasada: un ejercicio a cada grupo. A los que tienen varias
+       regiones se les dan DOS, para que el día toque al menos dos de ellas.
+       Es lo que pidió el usuario: que el hombro no se quede en elevaciones
+       laterales y nada más, sino que ataque también el posterior. */
+    for (const g of grupos) {
+      anadir(g);
+      if ((REGIONES[g] || [g]).length > 1) anadir(g);
+    }
     let sigue = true;
     while (sigue && slots.length < MAX_EJERCICIOS_DIA) {
       sigue = false;
-      for (const m of musculos) {
+      for (const g of grupos) {
         /* Se para en 2,5 y no en 0: pedir un ejercicio entero de 3 series para
            cubrir media serie que falta es lo que infla las rutinas. */
-        if (pendiente[m] >= 2.5 && anadir(m)) sigue = true;
+        if (pendiente[g] >= 2.5 && anadir(g)) sigue = true;
+      }
+    }
+    /* Si el día se quedó corto, se rellena por los grupos con más volumen
+       pendiente aunque ya estén servidos: mejor un ejercicio más de lo que
+       toca ese día que una sesión de cuatro movimientos. */
+    while (slots.length < MIN_EJERCICIOS_DIA) {
+      const orden = [...grupos].sort((a, b) => (pendiente[b] || 0) - (pendiente[a] || 0));
+      if (!orden.some((g) => anadir(g))) break;
+    }
+
+    /* Último recurso: SIN el filtro de patrones, y solo si el día sigue por
+       debajo del mínimo. Hace falta porque un grupo con pocos ejercicios
+       disponibles (en casa, o con material básico) se quedaría corto solo por
+       no repetir patrón. Pero se limita al mínimo y no al máximo: cuando
+       llegaba hasta MAX_EJERCICIOS_DIA, colaba peso muerto rumano con barra y
+       con mancuernas en el mismo día, que es el mismo movimiento. */
+    sigue = true;
+    while (sigue && slots.length < MIN_EJERCICIOS_DIA) {
+      sigue = false;
+      for (const g of grupos) {
+        if (anadir(g, true)) sigue = true;
       }
     }
 
     /* Reordenar para que el día no salte de músculo y vuelva: agrupa por el
        orden de la plantilla. El calentamiento se dispara en la primera
        aparición de cada grupo, así que intercalar saca tarjetas de más. */
+    const grupoDe = (ex) => {
+      const t = (tagsDe(ex) || {}).target;
+      return grupos.findIndex((g) => (REGIONES[g] || [g]).includes(t));
+    };
     slots.sort((a, b) => {
-      const ia = musculos.indexOf((tagsDe(a.ex) || {}).target);
-      const ib = musculos.indexOf((tagsDe(b.ex) || {}).target);
+      const ia = grupoDe(a.ex);
+      const ib = grupoDe(b.ex);
       return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
     });
     /* El título sale de los músculos que de verdad acabaron en el día, no de
        la plantilla: si el material disponible dejó alguno sin ejercicios, el
        nombre mentiría. */
+    const NOMBRE_GRUPO = { pecho: "Pecho", espalda: "Espalda", hombro: "Hombro",
+      biceps: "Bíceps", triceps: "Tríceps", cuadriceps: "Cuádriceps",
+      isquios: "Isquios", gluteo: "Glúteo", gemelo: "Gemelo", core: "Core" };
     const presentes = [];
     for (const sl of slots) {
-      const t = tagsDe(sl.ex);
-      const nm = NOMBRE_MUSCULO[t && t.target];
+      const g = grupos[grupoDe(sl.ex)];
+      const nm = NOMBRE_GRUPO[g];
       if (nm && !presentes.includes(nm)) presentes.push(nm);
     }
     return {
