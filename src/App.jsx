@@ -4415,7 +4415,12 @@ function ExerciseMedia({ exerciseId, videos, media, size = 62, radius = 12, cont
     );
   }
 
-  const fit = { width: "100%", height: "100%", objectFit: contain ? "contain" : "cover", display: "block" };
+  /* Las poses vienen ya recortadas al dibujo y con fondo transparente, así
+     que NUNCA se recortan más: con "cover" en una caja que no sea cuadrada
+     (la ficha del ejercicio es 4/3) el muñeco perdía cabeza y pies. Las
+     animaciones y las miniaturas de YouTube sí siguen con "cover". */
+  const ajuste = cur.type === "poses" ? "contain" : contain ? "contain" : "cover";
+  const fit = { width: "100%", height: "100%", objectFit: ajuste, display: "block" };
   const next = () => setI((n) => n + 1);
 
   if (cur.type === "poses") {
@@ -7568,6 +7573,21 @@ function SettingsView({ videos, media, onSetVideo, onSetMedia, onReset, customEx
             </div>
           </Panel>
         )}
+        {/* Atribución OBLIGATORIA por la licencia de RepDB, de donde salen las
+            ilustraciones de los ejercicios. No la quites mientras estén las
+            imágenes: la licencia exige un enlace visible en la pantalla de
+            créditos, el README o el pie. */}
+        <p style={{ color: C.dim, fontSize: 11.5, lineHeight: 1.5, margin: "26px 2px 0", textAlign: "center" }}>
+          Ilustraciones de los ejercicios:{" "}
+          <a
+            href="https://repdb.co"
+            target="_blank"
+            rel="noreferrer"
+            style={{ color: C.muted, textDecoration: "underline" }}
+          >
+            Exercise data by RepDB (repdb.co)
+          </a>
+        </p>
       </div>
 
       {generando && (

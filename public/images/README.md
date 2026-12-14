@@ -40,3 +40,26 @@ Es obligatorio mostrar una atribución visible: "Exercise data by RepDB
 (repdb.co)". Ponla en la pantalla de Perfil de la app o en el pie de la web.
 El tier gratuito trae ilustraciones planas (poses de inicio y pico), no
 animaciones en bucle: usa la carpeta `poses/` y la app las animará alternándolas.
+
+## De dónde salen las que hay ahora (15/12/2026)
+
+Las 196 imágenes de `poses/` (98 ejercicios × 2) vienen del tier gratuito de
+**RepDB** (`github.com/sergei-argutin/exercise-dataset`), que las publica en
+512×512 WebP ya separadas en pose de inicio y de pico.
+
+Procesado aplicado, en `/tmp/proc.py` del día que se montó:
+
+1. **Fondo a transparente** con relleno desde las cuatro esquinas. Se hace por
+   relleno y no por umbral de color porque el fondo (un azul muy claro) se
+   parece a la camiseta del muñeco: el relleno solo se come el fondo conectado
+   al borde y no toca el interior del dibujo.
+2. **Recorte con el encuadre COMÚN de las dos poses.** Recortarlas por
+   separado las dejaría a escalas distintas y la animación daría un salto en
+   cada cambio. Se calcula el bbox de las dos juntas y se recorta cuadrado.
+3. Reescalado a 384×384 y WebP de calidad 88. Salen ~18 KB por imagen, 3,5 MB
+   en total.
+
+**La licencia obliga a una atribución visible** y está puesta al final de
+Perfil: "Exercise data by RepDB (repdb.co)". No la quites mientras estén estas
+imágenes. La licencia permite redimensionar, recortar y recolorear para uso en
+la app, pero no republicar el conjunto como dataset.

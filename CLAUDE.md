@@ -751,6 +751,42 @@ pillaban. Si se toca el generador, hay que volver a leer rutinas de verdad:
   evidencia en contra del grupo del catálogo, el pullover (que trabaja los
   dos), y "Gemelos", que usa "Pierna" por el calentamiento.
 
+## Ilustraciones de los ejercicios (15/12/2026)
+
+Los **98 ejercicios del catálogo tienen sus dos poses** en
+`public/images/poses/<id>-start.webp` y `-peak.webp`. El mecanismo ya existía
+(`mediaCandidates` + `ExerciseMedia`, que alterna cada 900 ms por opacidad);
+lo que faltaban eran los archivos.
+
+- Vienen de **RepDB** (`github.com/sergei-argutin/exercise-dataset`), tier
+  gratuito. **La licencia obliga a una atribución visible y está al final de
+  Perfil**: "Exercise data by RepDB (repdb.co)". No la quites mientras estén
+  las imágenes. Permite redimensionar y recortar para uso en la app; no
+  republicar el conjunto como dataset. Se descartó free-exercise-db porque su
+  propio mantenedor admite que la licencia de las imágenes no está
+  documentada.
+- El procesado está documentado en `public/images/README.md`. Las dos cosas
+  que no son obvias: el fondo se quita **por color** y no con un relleno desde
+  los bordes (el relleno no alcanza el fondo encerrado —entre las barras de
+  unos fondos en paralelas— y dejaba un parche azul dentro del dibujo), y las
+  dos poses se recortan con el **encuadre común**, porque por separado quedan
+  a escalas distintas y la animación da un salto en cada cambio.
+- **`ExerciseMedia` fuerza `objectFit: "contain"` para las poses**, pase lo
+  que pase en el prop: vienen ya recortadas al dibujo, y con "cover" en la
+  ficha del ejercicio (caja 4/3) el muñeco perdía cabeza y pies. Las
+  animaciones y las miniaturas de YouTube siguen con "cover".
+- **El emparejamiento se revisó mirando las 98 ilustraciones**, no solo
+  comprobando que cargaban. El emparejador por parecido de nombres desviaba
+  8 ejercicios aunque el id exacto existía en RepDB: `t-bar-row` acabó en una
+  máquina de remo de cardio y `drag-curl` en un curl con barra normal. Regla:
+  **si el id existe igual en RepDB, ese es el acierto**; el parecido de
+  nombres solo para los que no. Si algún día se añaden ejercicios, mira las
+  imágenes antes de darlo por bueno.
+- Son 3,9 MB en total (~18 KB cada una, 384×384). **El service worker no
+  precachea**: es cache-first bajo demanda, así que cada ilustración se baja
+  la primera vez que se ve y queda guardada. No metas un `addAll` con estas
+  imágenes o la primera carga en el gimnasio se va a 4 MB de golpe.
+
 ## Lógica de progresión
 
 En `getProgression`. Compara con la última sesión del mismo rango:
@@ -838,9 +874,7 @@ npm run preview      # sirve dist/ para revisarlo
 
 ## Pendientes
 
-- Ilustraciones por ejercicio en `public/images/animations/<id>.webp` o
-  `poses/<id>-start.webp` + `-peak.webp` (la app alterna las dos poses).
-  Identificadores en `public/images/README.md`.
+- Exportar/importar el historial desde la propia app (ahora solo por consola).
 - Notificación de fin de descanso con la app cerrada (requiere Capacitor).
 
 ## Cómo trabajar aquí
