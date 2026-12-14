@@ -2780,6 +2780,13 @@ const ALT_FOODS = {
   lentejasCoc:  { name: "Lentejas cocidas",           emoji: "🫘", unit: "g",  kcal: 116, p: 9,    c: 20,  g: 0.4,  source: "estandar", role: "proteina" },
   garbanzosCoc: { name: "Garbanzos cocidos",          emoji: "🫘", unit: "g",  kcal: 164, p: 8.9,  c: 27,  g: 2.6,  source: "estandar", role: "proteina" },
   proteinaPolvo:{ name: "Proteína en polvo",          emoji: "🥤", unit: "g",  kcal: 380, p: 80,   c: 6,   g: 5,    source: "estandar", role: "proteina" },
+  /* Marisco. Van EN CARNE, sin concha, y el nombre lo dice: una malla de
+     mejillones es dos tercios concha, así que confundirlo es quedarse en un
+     tercio de la proteína que se creía estar comiendo. */
+  mejillon:     { name: "Mejillón (carne, sin concha)", emoji: "🦪", unit: "g", kcal: 86, p: 12,  c: 3.7, g: 2.2,  source: "estandar", role: "proteina" },
+  almeja:       { name: "Almeja (carne, sin concha)",  emoji: "🦪", unit: "g",  kcal: 86,  p: 12,   c: 3.6, g: 1,    source: "estandar", role: "proteina" },
+  pulpo:        { name: "Pulpo cocido",                emoji: "🐙", unit: "g",  kcal: 82,  p: 15,   c: 2.2, g: 1,    source: "estandar", role: "proteina" },
+  sepia:        { name: "Sepia o calamar",             emoji: "🦑", unit: "g",  kcal: 82,  p: 16,   c: 0.7, g: 1.4,  source: "estandar", role: "proteina" },
   // --- Hidratos ---
   patata:       { name: "Patata",                     emoji: "🥔", unit: "g",  kcal: 77,  p: 2,    c: 17,  g: 0.1,  source: "estandar", role: "hidrato" },
   avena:        { name: "Avena",                      emoji: "🥣", unit: "g",  kcal: 389, p: 13,   c: 66,  g: 7,    source: "estandar", role: "hidrato" },
@@ -2831,7 +2838,14 @@ function parsearPlan(texto) {
   try {
     return JSON.parse(texto);
   } catch {
-    throw new Error("Eso no es un plan de Pryme. Pega el contenido completo del archivo, desde la primera llave hasta la última.");
+    /* Decir cuánto se ha recibido ayuda a ver lo que de verdad pasa casi
+       siempre: que el móvil pegó solo un trozo. */
+    const n = (texto || "").length;
+    throw new Error(
+      n > 500
+        ? `Se han pegado ${n.toLocaleString("es-ES")} caracteres pero el texto está incompleto o cortado. Usa mejor un plan de la lista de arriba.`
+        : "Eso no es un plan de Pryme. Pega el contenido completo del archivo, desde la primera llave hasta la última."
+    );
   }
 }
 
@@ -9223,6 +9237,15 @@ function FoodDiary({
   const planRef = useRef(null);
   const [avisoPlan, setAvisoPlan] = useState(null);
   const [pegando, setPegando] = useState(false);
+  const [planesDisponibles, setPlanesDisponibles] = useState([]);
+  useEffect(() => {
+    /* Sin conexión simplemente no hay lista: no es un error, el resto de la
+       pestaña funciona igual. */
+    fetch("./planes/index.json")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((l) => setPlanesDisponibles(Array.isArray(l) ? l : []))
+      .catch(() => {});
+  }, []);
   const [textoPlan, setTextoPlan] = useState("");
   const planActivo = plan.activo !== false;
   const templateId = planTemplateIdFor(selected, schedule, plan.overrides);
@@ -9443,6 +9466,45 @@ function FoodDiary({
         <p style={{ color: avisoPlan.ok ? C.dietAccent : C.muscle, fontSize: 12.5, lineHeight: 1.5, margin: "-4px 2px 12px" }}>
           {avisoPlan.txt}
         </p>
+      )}
+
+      {/* Vía principal: los planes que vienen DENTRO de la app.
+
+          Mover un archivo de 30.000 caracteres hasta el móvil resultó ser el
+          cuello de botella: la mensajería lo renombra a .txt y pegarlo a mano
+          en un textarea del móvil se trunca. Como estos planes se sirven desde
+          el propio origen de la app, no hay archivo que mover ni CORS que
+          sortear: se instalan de un toque. */}
+      {!!planesDisponibles.length && (
+        <Panel style={{ padding: 14, marginBottom: 12 }}>
+          <Label style={{ marginBottom: 8 }}>Planes disponibles</Label>
+          {planesDisponibles.map((pl) => (
+            <button
+              key={pl.id}
+              onClick={async () => {
+                setAvisoPlan(null);
+                try {
+                  const res = await fetch(`./planes/${pl.archivo}?v=${Date.now()}`, { cache: "no-store" });
+                  if (!res.ok) throw new Error("No se pudo descargar el plan.");
+                  onImportarDieta(await res.json());
+                  setAvisoPlan({ ok: true, txt: `"${pl.nombre}" instalado.` });
+                } catch (e) {
+                  setAvisoPlan({ ok: false, txt: e?.message || "No se pudo instalar." });
+                }
+              }}
+              className="flex items-center"
+              style={{ width: "100%", gap: 10, padding: "11px 2px", borderTop: `1px solid ${C.line}`, background: "none", border: "none", borderTopStyle: "solid", cursor: "pointer", textAlign: "left", fontFamily: FONT }}
+            >
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ color: C.chalk, fontSize: 14, fontWeight: 600 }}>{pl.nombre}</div>
+                {pl.descripcion && (
+                  <div style={{ color: C.dim, fontSize: 11.5, marginTop: 2, lineHeight: 1.4 }}>{pl.descripcion}</div>
+                )}
+              </div>
+              <span style={{ color: C.dietAccent, fontSize: 13, fontWeight: 700, flexShrink: 0 }}>Usar</span>
+            </button>
+          ))}
+        </Panel>
       )}
 
       {/* Segunda vía: pegar el plan. El móvil renombra y reempaqueta los
