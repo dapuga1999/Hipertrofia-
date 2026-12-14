@@ -525,6 +525,17 @@ rutina.
 - Verificado en navegador que **materializar no cambia nada de lo que se ve**:
   con un swap y un orden activos, una edición neutra (subir un ejercicio y
   volver a bajarlo) deja la lista idéntica, byte a byte en los nombres.
+- **Borrar y restaurar son cosas distintas.** `restaurarRutina` borra
+  `K_ROUTINE` y vuelve a `DAYS`; `borrarRutina` guarda `{days: [], week: [7
+  nulls]}`, que deja el perfil **sin rutina**. Por eso `RUTINA_PROPIA` acepta
+  `days: []`: comprueba que `days` sea un array, **no que tenga elementos**. Si
+  volviera a exigir elementos, borrar la rutina haría reaparecer la del
+  entrenador, que es justo lo contrario de lo que pidió el usuario.
+- `sinRutina()` distingue el caso, y Inicio y Rutina lo usan para no mandar al
+  calendario: sin rutina no hay ningún día que asignar y "Ir al calendario" era
+  un callejón sin salida. Las dos pantallas mandan a Perfil.
+- Borrar limpia también swaps, orden y `schedule`, y **no toca el historial**:
+  va por id de ejercicio.
 - "Rutina original" (`restaurarRutina`) borra `K_ROUTINE` y vuelve a `DAYS`.
   No recupera los swaps ni el orden que se absorbieron: volver a la original
   significa eso. El historial no se toca nunca, va por id de ejercicio.

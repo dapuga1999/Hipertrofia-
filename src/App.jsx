@@ -3993,7 +3993,10 @@ function generarRutina({ dias = 4, nivel = "intermedio", enfasis = [], material 
 let RUTINA_PROPIA = (() => {
   try {
     const raw = JSON.parse(localStorage.getItem(K_ROUTINE) || "null");
-    return raw && Array.isArray(raw.days) && raw.days.length ? raw : null;
+    /* `days: []` es una rutina propia VACÍA, no la ausencia de rutina: el
+       usuario la borró y no debe reaparecer la de por defecto. Por eso se
+       comprueba que `days` sea un array y no que tenga elementos. */
+    return raw && Array.isArray(raw.days) ? raw : null;
   } catch {
     return null;
   }
@@ -4001,6 +4004,7 @@ let RUTINA_PROPIA = (() => {
 
 const routineDays = () => (RUTINA_PROPIA ? RUTINA_PROPIA.days : DAYS);
 const tieneRutinaPropia = () => !!RUTINA_PROPIA;
+const sinRutina = () => !!RUTINA_PROPIA && !RUTINA_PROPIA.days.length;
 
 /* El reparto semanal también va dentro de la rutina. Si no fuera así, una
    rutina de 3 días seguiría repartiéndose con `DEFAULT_WEEK`, que asigna d1..d5
@@ -4015,7 +4019,7 @@ const routineWeek = () => {
 };
 
 function aplicarRutina(rutina) {
-  RUTINA_PROPIA = rutina && Array.isArray(rutina.days) && rutina.days.length ? rutina : null;
+  RUTINA_PROPIA = rutina && Array.isArray(rutina.days) ? rutina : null;
 }
 
 /* Crea la rutina propia a partir de la de por defecto, absorbiendo las
@@ -5438,16 +5442,22 @@ function HomeView({ log, schedule, swaps, order, customExercises, onGo, onStart 
           </>
         ) : (
           <>
-            <Label>Sin entrenamiento</Label>
+            {/* Sin rutina, mandar al calendario es un callejón sin salida: no
+                hay ningún día que asignar. */}
+            <Label>{sinRutina() ? "Sin rutina" : "Sin entrenamiento"}</Label>
             <h2 style={{ fontSize: 25, fontWeight: 800, color: C.chalk, margin: "8px 0 12px", letterSpacing: "-0.025em" }}>
-              Día de descanso
+              {sinRutina() ? "No tienes rutina" : "Día de descanso"}
             </h2>
             <p style={{ color: C.muted, fontSize: 14, margin: "0 0 18px", lineHeight: 1.5 }}>
-              Puedes asignar un entrenamiento a hoy desde el calendario.
+              {sinRutina()
+                ? "Móntala desde Perfil: contestas cuatro cosas y la app la arma, o recuperas la que tenías."
+                : "Puedes asignar un entrenamiento a hoy desde el calendario."}
             </p>
-            <Btn variant="quiet" onClick={() => onGo(today)}>
-              Ir al calendario
-            </Btn>
+            {!sinRutina() && (
+              <Btn variant="quiet" onClick={() => onGo(today)}>
+                Ir al calendario
+              </Btn>
+            )}
           </>
         )}
       </Panel>
@@ -6453,13 +6463,19 @@ function RoutineView({
 
         {!day ? (
           <div style={{ textAlign: "center", padding: "40px 0" }}>
-            <div style={{ color: C.chalk, fontSize: 17, fontWeight: 700, marginBottom: 6 }}>Día de descanso</div>
+            <div style={{ color: C.chalk, fontSize: 17, fontWeight: 700, marginBottom: 6 }}>
+              {sinRutina() ? "No tienes rutina" : "Día de descanso"}
+            </div>
             <p style={{ color: C.muted, fontSize: 14, margin: "0 0 20px", lineHeight: 1.5 }}>
-              No hay entrenamiento asignado a esta fecha.
+              {sinRutina()
+                ? "Móntala desde Perfil: contestas cuatro cosas y la app la arma, o recuperas la que tenías."
+                : "No hay entrenamiento asignado a esta fecha."}
             </p>
-            <Btn variant="quiet" onClick={() => setPicking(true)}>
-              Asignar un día
-            </Btn>
+            {!sinRutina() && (
+              <Btn variant="quiet" onClick={() => setPicking(true)}>
+                Asignar un día
+              </Btn>
+            )}
           </div>
         ) : (
           <>
@@ -7275,8 +7291,9 @@ function BackupPanel() {
   );
 }
 
-function SettingsView({ videos, media, onSetVideo, onSetMedia, onReset, customExercises, swaps, onClearSwaps, theme, onSetTheme, routine, onUsarRutinaGenerada, onRestaurarRutina }) {
+function SettingsView({ videos, media, onSetVideo, onSetMedia, onReset, customExercises, swaps, onClearSwaps, theme, onSetTheme, routine, onUsarRutinaGenerada, onRestaurarRutina, onBorrarRutina }) {
   const [generando, setGenerando] = useState(false);
+  const [borrandoRutina, setBorrandoRutina] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [confirmSwaps, setConfirmSwaps] = useState(false);
   const swapCount = Object.keys(swaps || {}).length;
@@ -7335,20 +7352,45 @@ function SettingsView({ videos, media, onSetVideo, onSetMedia, onReset, customEx
       <Panel style={{ padding: 17, marginBottom: 18 }}>
         <Label>Rutina</Label>
         <div style={{ color: C.chalk, fontSize: 15, fontWeight: 700, margin: "6px 0 4px" }}>
-          {routine
-            ? routine.generada
-              ? `Generada · ${routine.days.length} días`
-              : `Editada por ti · ${routine.days.length} días`
-            : "La de tu entrenador"}
+          {!routine
+            ? "La de tu entrenador"
+            : !routine.days.length
+            ? "Sin rutina"
+            : routine.generada
+            ? `Generada · ${routine.days.length} días`
+            : `Editada por ti · ${routine.days.length} días`}
         </div>
         <p style={{ color: C.muted, fontSize: 13, lineHeight: 1.5, margin: "0 0 14px" }}>
-          Contesta cuatro cosas y la app monta la rutina: reparte el volumen por
-          músculo, pone los básicos primero y usa solo el material que haya.
+          {routine && !routine.days.length
+            ? "La semana está en blanco. Monta una nueva o recupera la de siempre."
+            : "Contesta cuatro cosas y la app monta la rutina: reparte el volumen por músculo, pone los básicos primero y usa solo el material que haya."}
         </p>
-        <div className="flex gap-2">
+        <div className="flex gap-2" style={{ flexWrap: "wrap" }}>
           <Btn variant="brand" onClick={() => setGenerando(true)}>Montar rutina</Btn>
           {routine && <Btn variant="quiet" onClick={onRestaurarRutina}>Volver a la original</Btn>}
         </div>
+        {(!routine || routine.days.length > 0) && (
+          <button
+            onClick={() => setBorrandoRutina(true)}
+            style={{ background: "none", border: "none", color: C.dim, fontSize: 12, cursor: "pointer", fontFamily: FONT, padding: "12px 0 0" }}
+          >
+            Borrar la rutina
+          </button>
+        )}
+        {borrandoRutina && (
+          <div style={{ marginTop: 12, padding: 13, borderRadius: 12, background: C.panel2 }}>
+            <p style={{ color: C.chalk, fontSize: 13, lineHeight: 1.55, margin: "0 0 12px" }}>
+              La semana se queda en blanco. <b>El historial no se toca</b>: las cargas van por
+              ejercicio y siguen ahí. Puedes recuperar la original cuando quieras.
+            </p>
+            <div className="flex gap-2">
+              <Btn variant="quiet" onClick={() => setBorrandoRutina(false)}>Cancelar</Btn>
+              <Btn variant="danger" onClick={() => { onBorrarRutina(); setBorrandoRutina(false); }}>
+                Borrar
+              </Btn>
+            </div>
+          </div>
+        )}
       </Panel>
 
       <BackupPanel />
@@ -9973,6 +10015,22 @@ export default function App() {
     loadKey(K_CFG, {}).then((cfg) => saveKey(K_CFG, { ...cfg, schedule: {} }));
   }, []);
 
+  /* Dejar el perfil SIN rutina. No es lo mismo que restaurar: restaurar
+     devuelve la del entrenador, y borrar deja la semana en blanco para montar
+     otra desde cero. El historial no se toca, va por ejercicio. */
+  const borrarRutina = useCallback(() => {
+    const vacia = { days: [], week: [null, null, null, null, null, null, null] };
+    setRoutine(vacia);
+    aplicarRutina(vacia);
+    saveKey(K_ROUTINE, vacia);
+    setSwaps({});
+    saveKey(K_SWAPS, {});
+    setOrder({});
+    saveKey(K_ORDER, {});
+    setSchedule({});
+    loadKey(K_CFG, {}).then((cfg) => saveKey(K_CFG, { ...cfg, schedule: {} }));
+  }, []);
+
   const restaurarRutina = useCallback(() => {
     setRoutine(null);
     aplicarRutina(null);
@@ -10493,6 +10551,7 @@ export default function App() {
                 routine={routine}
                 onUsarRutinaGenerada={usarRutinaGenerada}
                 onRestaurarRutina={restaurarRutina}
+                onBorrarRutina={borrarRutina}
               />
             )}
           </>
