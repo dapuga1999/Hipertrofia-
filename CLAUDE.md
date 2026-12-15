@@ -452,11 +452,16 @@ la dieta así y seleccionar por día". De ahí tres piezas:
   cuando falta, los nombres bailarían de un renglón a otro por la lista.
 - Campos **opcionales** del alimento: `foto` (URL o ruta) y `racion` (texto,
   "6 lonchas"). Sin `foto` se pinta el emoji, que es lo que hay hoy.
-- **Pendiente: las fotos de verdad.** Este entorno solo llega a GitHub y a los
-  registros de paquetes, así que no se pueden descargar de Wikimedia ni de
-  Open Food Facts. Hace falta que el usuario permita el dominio en
-  claude.ai → Settings → Capabilities, o generar las imágenes. El código ya
-  está listo: solo falta rellenar `foto` en cada alimento.
+- **Pendiente: las fotos de verdad.** El usuario las quiere (eligió esta vía
+  el 15/12/2026) pero aún no ha desbloqueado el acceso. Este entorno solo
+  llega a GitHub y a los registros de paquetes, así que Wikimedia y Open Food
+  Facts están cerradas. Hacen falta **los dos** dominios en claude.ai →
+  Ajustes → Capacidades: `commons.wikimedia.org` (buscar qué foto existe) y
+  `upload.wikimedia.org` (descargarla). Con uno solo no se puede.
+  Cuando estén: buscar por el nombre de cada alimento, recortar cuadrado,
+  dejarlas en `public/images/alimentos/<id>.webp` y rellenar el campo `foto`.
+  Las de Commons suelen ser CC-BY-SA, así que **tocará atribución visible**,
+  como la de RepDB en Perfil. El código ya está listo y el hueco reservado.
 
 ## Registro de comidas y Open Food Facts
 
