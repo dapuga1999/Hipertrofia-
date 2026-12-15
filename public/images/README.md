@@ -63,3 +63,14 @@ Procesado aplicado, en `/tmp/proc.py` del día que se montó:
 Perfil: "Exercise data by RepDB (repdb.co)". No la quites mientras estén estas
 imágenes. La licencia permite redimensionar, recortar y recolorear para uso en
 la app, pero no republicar el conjunto como dataset.
+
+## Dos cosas que hay que recordar
+
+- **Las rutas son relativas a la base de la app** (`import.meta.env.BASE_URL`),
+  nunca `/images/...`: la app vive en `dapuga1999.github.io/Hipertrofia-/` y
+  una ruta absoluta apunta a la raíz del dominio. Servida desde la raíz
+  funciona igual, así que **para probar esto hay que servir el build bajo un
+  subdirectorio**, no con `vite preview` a secas.
+- De la carpeta `animations/` solo se prueba `<id>.webp` a ciegas. Un gif, png
+  o jpg suelto hay que declararlo en `MEDIA_OVERRIDES`; antes se probaban las
+  cuatro extensiones y eran cuatro descargas fallidas por ejercicio.

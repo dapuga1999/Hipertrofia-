@@ -113,7 +113,12 @@ const EXERCISE_VIDEOS = {
    <id> es el identificador del ejercicio (p. ej. "incline-dumbbell-curl").
    Puedes forzar una ruta concreta en MEDIA_OVERRIDES.
    ========================================================================== */
-const MEDIA_BASE = "/images";
+/* Ruta RELATIVA a la base de la app, no "/images". La app vive en
+   dapuga1999.github.io/Hipertrofia-/, así que una ruta que empiece por "/"
+   apunta a la raíz del dominio y da 404 en producción. Servida desde la raíz
+   —como en `vite preview` sin más— funciona igual de bien, así que esto no se
+   ve si solo se prueba ahí: hay que probar bajo un subdirectorio. */
+const MEDIA_BASE = `${import.meta.env.BASE_URL}images`.replace(/\/\/+/g, "/");
 const MEDIA_OVERRIDES = {
   // "hack-squat": { animation: "./images/animations/hack-squat.webp" },
   // "preacher-curl": { poses: ["./mis/curl-a.webp", "./mis/curl-b.webp"] },
@@ -125,9 +130,11 @@ function mediaCandidates(exId, videos, custom) {
   const list = [];
   if (custom && custom[exId]) list.push({ type: "animation", src: custom[exId] });
   if (o.animation) list.push({ type: "animation", src: o.animation });
-  ["webp", "gif", "png", "jpg"].forEach((ext) =>
-    list.push({ type: "animation", src: `${MEDIA_BASE}/animations/${exId}.${ext}` })
-  );
+  /* Solo .webp a ciegas. Antes se probaban cuatro extensiones y, con la
+     carpeta de animaciones vacía, eran 4 descargas fallidas por ejercicio en
+     cada pantalla antes de caer a las poses. Un gif/png/jpg suelto se declara
+     en MEDIA_OVERRIDES. */
+  list.push({ type: "animation", src: `${MEDIA_BASE}/animations/${exId}.webp` });
   if (o.poses?.length === 2) list.push({ type: "poses", src: o.poses });
   list.push({
     type: "poses",

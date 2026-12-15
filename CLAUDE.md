@@ -782,6 +782,17 @@ lo que faltaban eran los archivos.
   **si el id existe igual en RepDB, ese es el acierto**; el parecido de
   nombres solo para los que no. Si algún día se añaden ejercicios, mira las
   imágenes antes de darlo por bueno.
+- **`MEDIA_BASE` se construye con `import.meta.env.BASE_URL`, no es
+  `"/images"`.** Era absoluta y en producción las imágenes daban 404: la app
+  vive en `dapuga1999.github.io/Hipertrofia-/` y `/images/...` apunta a la
+  raíz del dominio. **Servida desde la raíz funciona igual de bien**, así que
+  `vite preview` a secas NO reproduce el fallo: para probar rutas hay que
+  copiar `dist/` a un subdirectorio y servirlo desde ahí. Fue justo así como
+  se coló: todo verificado en local, y en el móvil no se veía ni una imagen.
+- De `animations/` solo se prueba `<id>.webp`. Antes se probaban cuatro
+  extensiones y, con esa carpeta vacía, eran cuatro descargas fallidas por
+  ejercicio antes de caer a las poses. Un gif/png/jpg se declara en
+  `MEDIA_OVERRIDES`.
 - Son 3,9 MB en total (~18 KB cada una, 384×384). **El service worker no
   precachea**: es cache-first bajo demanda, así que cada ilustración se baja
   la primera vez que se ve y queda guardada. No metas un `addAll` con estas
