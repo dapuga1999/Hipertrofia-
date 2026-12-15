@@ -417,6 +417,47 @@ templates}`) y, mientras no lo tenga, se usan las constantes.
   foods, templates}`. La app no puede leer un PDF por su cuenta: eso necesita
   IA y, por tanto, un servidor donde guardar la clave.
 
+## La pestaña Dieta por días (15/12/2026)
+
+El usuario pasó una captura de la app de su nutricionista y pidió "organizar
+la dieta así y seleccionar por día". De ahí tres piezas:
+
+- **`PlanDayStrip`**: píldoras con los días del plan. Sirve para DOS cosas y
+  esa es la razón de que exista: consultar otro día y fijar cuál toca hoy.
+  **El día de hoy lleva un punto**; sin él, después de mirar otro día no hay
+  forma de saber cuál era el tuyo.
+- **`diaVisto` y `soloLectura` son lo que hace esto seguro.** `templateIdHoy`
+  es el día que toca por fecha; `templateId` es el que se MIRA. Cuando no
+  coinciden, la pantalla pierde casillas, botones "+" y el panel CONSUMIDO:
+  marcar una comida del jueves estando a lunes la registraría en el lunes, y
+  el contador cruzaría el objetivo de un día con lo comido en otro. `diaVisto`
+  se borra al cambiar de fecha, o al pasar de día seguirías viendo el que
+  estabas consultando.
+- **El botón "Cambiar" desapareció** (y con él `switchTemplate`): solo sabía
+  alternar entreno/descanso, que no significa nada en un plan de siete días.
+  Lo sustituye "Es el de hoy", que llama al mismo `onSetTemplate`.
+- `diasDelPlan()` ordena por el `week` del plan, no por las claves del objeto:
+  es el único sitio que sabe el orden, y en el plan de dos plantillas `week`
+  las repite. `diaCorto()` acorta la etiqueta para que quepa en la píldora
+  ("Lunes · entrenamiento" → "Lunes", "Día de entrenamiento" → "Entreno").
+- **Horas por comida** (`horaDeComida`): manda la del usuario, luego la del
+  bloque del plan (`hora`) y por último `HORAS_POR_DEFECTO` por nombre de
+  comida. Un plan de papel casi nunca trae horas y verlas ayuda a situarse.
+- **La fila (`PlanRow`) se rehizo**: miniatura de 52 px, nombre, la ración o
+  las kcal debajo, la cantidad a la derecha y una flecha. **⇄ y ✎ se fueron
+  dentro del detalle que se abre al tocar la fila**: con la miniatura delante
+  no cabían sin apretujar todo. El detalle también trae la receta de los
+  platos, que antes era lo único que tenía.
+- **`FoodThumb` reserva el hueco aunque no haya foto.** Si la fila encogiera
+  cuando falta, los nombres bailarían de un renglón a otro por la lista.
+- Campos **opcionales** del alimento: `foto` (URL o ruta) y `racion` (texto,
+  "6 lonchas"). Sin `foto` se pinta el emoji, que es lo que hay hoy.
+- **Pendiente: las fotos de verdad.** Este entorno solo llega a GitHub y a los
+  registros de paquetes, así que no se pueden descargar de Wikimedia ni de
+  Open Food Facts. Hace falta que el usuario permita el dominio en
+  claude.ai → Settings → Capabilities, o generar las imágenes. El código ya
+  está listo: solo falta rellenar `foto` en cada alimento.
+
 ## Registro de comidas y Open Food Facts
 
 - Búsqueda de alimentos vía `searchOffFoods`/`lookupOffBarcode`, que llaman a

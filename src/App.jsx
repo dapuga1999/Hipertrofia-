@@ -2700,6 +2700,57 @@ const MEALS = ["Desayuno", "Comida", "Merienda", "Cena"];
    importado puede traer otras —el de Tania añade "Almuerzo" a media mañana—
    y con la lista fija esas comidas no se pintaban: la persona veía un día
    incompleto y los totales no cuadraban con lo que tenía delante. */
+/* Los días del plan en el orden de la semana, sin repetir. Va por `week`
+   porque es el único sitio que sabe el orden real: las claves del objeto de
+   plantillas no lo garantizan, y en el plan de dos plantillas (entreno /
+   descanso) `week` las repite varias veces. */
+/* Horas de referencia por comida. El plan puede traer la suya en el bloque
+   (`hora`), el usuario puede cambiarla, y si no hay ninguna se usa esta tabla:
+   un plan de papel casi nunca trae horas, pero verlas ayuda a situarse. */
+const HORAS_POR_DEFECTO = {
+  "Desayuno": "08:00",
+  "Almuerzo": "11:30",
+  "Media mañana": "11:30",
+  "Comida": "14:30",
+  "Merienda": "17:30",
+  "Cena": "21:00",
+  "Recena": "23:00",
+};
+
+function horaDeComida(meal, templateId, horasUsuario) {
+  if (horasUsuario && horasUsuario[meal]) return horasUsuario[meal];
+  const tpl = dietTemplates()[templateId];
+  const bloque = tpl && tpl.meals && tpl.meals.find((m) => m.meal === meal);
+  if (bloque && bloque.hora) return bloque.hora;
+  return HORAS_POR_DEFECTO[meal] || null;
+}
+
+function diasDelPlan() {
+  const tpls = dietTemplates();
+  const vistos = [];
+  for (const id of routinePlanWeek()) if (id && tpls[id] && !vistos.includes(id)) vistos.push(id);
+  for (const id of Object.keys(tpls)) if (!vistos.includes(id)) vistos.push(id);
+  return vistos.map((id, i) => ({ id, label: tpls[id].label || `Día ${i + 1}`, corto: diaCorto(tpls[id], i) }));
+}
+
+/* Etiqueta corta para la píldora. "Lunes · entrenamiento" es demasiado largo
+   para un botón, y "Día de entrenamiento" tampoco cabe. */
+function diaCorto(tpl, i) {
+  if (tpl.corto) return tpl.corto;
+  const base = String(tpl.label || "").split("·")[0].trim();
+  if (base && base.length <= 12) return base;
+  if (/entrena/i.test(tpl.label || "")) return "Entreno";
+  if (/descanso/i.test(tpl.label || "")) return "Descanso";
+  return base.slice(0, 12) || `Día ${i + 1}`;
+}
+
+/* El `week` del plan si lo trae; si no, la convención entreno/descanso no
+   aplica aquí y basta con el orden de las claves. */
+function routinePlanWeek() {
+  const w = DIETA_PROPIA && Array.isArray(DIETA_PROPIA.week) ? DIETA_PROPIA.week : null;
+  return w || [];
+}
+
 function mealsDelPlan(templateId) {
   const tpl = dietTemplates()[templateId];
   if (!tpl || !Array.isArray(tpl.meals)) return MEALS;
@@ -3224,6 +3275,11 @@ function planEntry(planKey, item, planFoods) {
        es como la persona los tiene en su PDF. */
     ingredientes: f.ingredientes || null,
     receta: f.receta || null,
+    /* Opcionales del alimento: la foto del recuadro y la ración en palabras
+       ("6 lonchas", "1/2 pieza"), que es como viene en los planes de papel.
+       Sin ración, la fila enseña las kcal, que es el otro dato útil. */
+    foto: f.foto || null,
+    racion: f.racion || null,
     role: f.role,
     grams: isUnit ? 0 : Math.round(item.qty),
     qtyLabel: isUnit ? `${item.qty} ud` : `${Math.round(item.qty)} g`,
@@ -8863,101 +8919,217 @@ function SwapFoodSheet({ entry, mealEntries = [], planFoods, onPick, onRestore, 
   );
 }
 
-function PlanRow({ entry, checked, onToggle, onEditFood, onSwapFood }) {
+/* Recuadro de la izquierda de cada línea del plan. Usa la foto del alimento
+   si la tiene y, si no, el emoji a buen tamaño. Lo importante es que el hueco
+   mida SIEMPRE lo mismo: si la fila encogiera cuando falta la foto, la lista
+   quedaría con los nombres bailando de un renglón a otro. */
+function FoodThumb({ entry, size = 52 }) {
+  const [falla, setFalla] = useState(false);
+  const foto = entry.foto && !falla ? entry.foto : null;
+  return (
+    <div
+      style={{
+        width: size,
+        height: size,
+        flexShrink: 0,
+        borderRadius: 12,
+        background: C.panel2,
+        border: `1px solid ${C.line}`,
+        overflow: "hidden",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      {foto ? (
+        <img
+          src={foto}
+          alt=""
+          loading="lazy"
+          onError={() => setFalla(true)}
+          style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+        />
+      ) : (
+        <span style={{ fontSize: Math.round(size * 0.52), lineHeight: 1 }}>{entry.emoji}</span>
+      )}
+    </div>
+  );
+}
+
+function PlanRow({ entry, checked, onToggle, onEditFood, onSwapFood, soloLectura }) {
   const [abierto, setAbierto] = useState(false);
   /* Un plato trae sus ingredientes dentro; un alimento suelto, no. */
   const esPlato = !!(entry.ingredientes && entry.ingredientes.length);
+  /* La fila entera se abre: dentro están la receta (si es un plato) y las
+     acciones. Antes ⇄ y ✎ vivían en la propia fila y, con la miniatura
+     delante, no cabía nada sin apretujarlo. */
+  const hayDetalle = esPlato || !soloLectura;
 
   return (
-    <div style={{ borderTop: `1px solid ${C.line}`, opacity: checked ? 0.55 : 1 }}>
-    <div
-      className="flex items-center"
-      style={{ gap: 10, padding: "9px 0" }}
-    >
-      <button
-        onClick={onToggle}
-        aria-label={`${checked ? "Desmarcar" : "Marcar"} ${entry.name}`}
-        style={{
-          width: 26,
-          height: 26,
-          flexShrink: 0,
-          borderRadius: "50%",
-          border: `2px solid ${checked ? C.dietAccent : C.line2}`,
-          background: checked ? C.dietAccent : "transparent",
-          cursor: "pointer",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          padding: 0,
-        }}
-      >
-        {checked && (
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
-            <path d="M5 12.5L10 17.5L19 7" stroke={C.onAccent} strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        )}
-      </button>
-      <span style={{ fontSize: 17, flexShrink: 0 }}>{entry.emoji}</span>
+    <div style={{ borderTop: `1px solid ${C.line}`, opacity: checked ? 0.6 : 1 }}>
+    <div className="flex items-center" style={{ gap: 11, padding: "10px 0" }}>
+      {!soloLectura && (
+        <button
+          onClick={onToggle}
+          aria-label={`${checked ? "Desmarcar" : "Marcar"} ${entry.name}`}
+          style={{
+            width: 26, height: 26, flexShrink: 0, borderRadius: "50%",
+            border: `2px solid ${checked ? C.dietAccent : C.line2}`,
+            background: checked ? C.dietAccent : "transparent",
+            cursor: "pointer", display: "flex", alignItems: "center",
+            justifyContent: "center", padding: 0,
+          }}
+        >
+          {checked && (
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
+              <path d="M5 12.5L10 17.5L19 7" stroke={C.onAccent} strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          )}
+        </button>
+      )}
+      <FoodThumb entry={entry} />
       <div
-        style={{ flex: 1, minWidth: 0, cursor: esPlato ? "pointer" : "default" }}
-        onClick={() => esPlato && setAbierto((x) => !x)}
+        style={{ flex: 1, minWidth: 0, cursor: hayDetalle ? "pointer" : "default" }}
+        onClick={() => hayDetalle && setAbierto((x) => !x)}
       >
         <div
           style={{
-            color: C.chalk,
-            fontSize: 13,
-            fontWeight: 600,
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
+            color: C.chalk, fontSize: 14.5, fontWeight: 600, lineHeight: 1.3,
             textDecoration: checked ? "line-through" : "none",
           }}
         >
           {entry.name}
         </div>
-        <div style={{ color: C.dim, fontSize: 11, marginTop: 1, fontVariantNumeric: "tabular-nums" }}>
-          {esPlato ? `${entry.kcal} kcal` : `${entry.qtyLabel} · ${entry.kcal} kcal`}
-          {entry.source !== "etiqueta" && <span style={{ opacity: 0.8 }}> · sin etiqueta</span>}
-          {esPlato && (
-            <span style={{ color: C.dietAccent }}> · {abierto ? "ocultar" : "ver receta"}</span>
-          )}
+        <div style={{ color: C.dim, fontSize: 12, marginTop: 2, fontVariantNumeric: "tabular-nums" }}>
+          {entry.racion || `${entry.kcal} kcal`}
+          {entry.sustituido && <span style={{ color: C.dietAccent }}> · cambiado</span>}
         </div>
       </div>
-      {onSwapFood && !esPlato && (
-        <button
-          onClick={onSwapFood}
-          aria-label={`Cambiar ${entry.name} por una alternativa equivalente`}
-          style={{ background: "none", border: `1px solid ${entry.sustituido ? C.dietAccent : C.line2}`, borderRadius: 9, color: entry.sustituido ? C.dietAccent : C.muted, cursor: "pointer", padding: "5px 8px", fontSize: 11, fontWeight: 600, flexShrink: 0, fontFamily: FONT }}
-        >
-          ⇄
-        </button>
-      )}
-      <button
-        onClick={onEditFood}
-        aria-label={`Editar valores de ${entry.name}`}
-        style={{ background: "none", border: "none", color: C.dim, cursor: "pointer", padding: 4, fontSize: 12 }}
-      >
-        ✎
-      </button>
+      <div className="flex items-center" style={{ gap: 7, flexShrink: 0 }}>
+        {!esPlato && (
+          <span style={{ color: C.chalk, fontSize: 14, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
+            {entry.qtyLabel}
+          </span>
+        )}
+        {hayDetalle && (
+          <span
+            aria-hidden="true"
+            style={{
+              color: C.dim, fontSize: 15, lineHeight: 1, display: "inline-block",
+              transform: abierto ? "rotate(90deg)" : "none", transition: "transform .15s",
+            }}
+          >
+            ›
+          </span>
+        )}
+      </div>
     </div>
 
-    {esPlato && abierto && (
-      <div style={{ padding: "2px 0 12px 36px" }}>
-        {entry.ingredientes.map((ing, i) => (
-          <div key={i} className="flex items-center justify-between" style={{ gap: 10, padding: "3px 0" }}>
-            <span style={{ color: C.muted, fontSize: 12.5, minWidth: 0 }}>{ing.name}</span>
-            <span style={{ color: C.dim, fontSize: 12, flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>
-              {ing.qty}
-            </span>
-          </div>
-        ))}
-        {entry.receta && (
+    {abierto && (
+      <div style={{ padding: "2px 0 12px", paddingLeft: soloLectura ? 63 : 37 }}>
+        {esPlato &&
+          entry.ingredientes.map((ing, i) => (
+            <div key={i} className="flex items-center justify-between" style={{ gap: 10, padding: "3px 0" }}>
+              <span style={{ color: C.muted, fontSize: 12.5, minWidth: 0 }}>{ing.name}</span>
+              <span style={{ color: C.dim, fontSize: 12, flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>
+                {ing.qty}
+              </span>
+            </div>
+          ))}
+        {esPlato && entry.receta && (
           <p style={{ color: C.dim, fontSize: 12, lineHeight: 1.55, margin: "9px 0 0", whiteSpace: "pre-line" }}>
             {entry.receta}
           </p>
         )}
+        {!soloLectura && (
+          <div className="flex items-center" style={{ gap: 8, marginTop: esPlato ? 12 : 2, flexWrap: "wrap" }}>
+            <span style={{ color: C.dim, fontSize: 11.5, fontVariantNumeric: "tabular-nums" }}>
+              {entry.kcal} kcal · {entry.protein}P {entry.carbs}C {entry.fat}G
+              {entry.source !== "etiqueta" && " · sin etiqueta"}
+            </span>
+            <span style={{ flex: 1 }} />
+            {onSwapFood && !esPlato && (
+              <button
+                onClick={onSwapFood}
+                style={{ background: "none", border: `1px solid ${entry.sustituido ? C.dietAccent : C.line2}`, borderRadius: 9, color: entry.sustituido ? C.dietAccent : C.muted, cursor: "pointer", padding: "6px 10px", fontSize: 11.5, fontWeight: 600, fontFamily: FONT }}
+              >
+                ⇄ Cambiar
+              </button>
+            )}
+            <button
+              onClick={onEditFood}
+              style={{ background: "none", border: `1px solid ${C.line2}`, borderRadius: 9, color: C.muted, cursor: "pointer", padding: "6px 10px", fontSize: 11.5, fontWeight: 600, fontFamily: FONT }}
+            >
+              ✎ Valores
+            </button>
+          </div>
+        )}
       </div>
     )}
+    </div>
+  );
+}
+
+/* Tira de días del plan. Sirve para DOS cosas a la vez, y es la razón de que
+   exista: consultar qué toca cualquier otro día sin tocar lo de hoy, y fijar
+   qué día del plan toca hoy (lo que antes hacía el botón "Cambiar", que solo
+   sabía alternar entreno/descanso y se quedaba corto con un plan de 7 días).
+   Por eso el día de hoy va marcado con un punto: sin él, al volver de mirar
+   otro día no hay forma de saber cuál era el tuyo. */
+function PlanDayStrip({ dias, visto, hoy, onSelect }) {
+  const ref = useRef(null);
+  /* Traer el día elegido a la vista: con 7 días no caben en pantalla y el
+     seleccionado puede quedarse fuera al entrar. */
+  useEffect(() => {
+    const el = ref.current && ref.current.querySelector('[data-activo="1"]');
+    if (el && el.scrollIntoView) el.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [visto]);
+
+  if (dias.length < 2) return null;
+  return (
+    <div
+      ref={ref}
+      className="flex"
+      style={{ gap: 8, overflowX: "auto", padding: "0 0 10px", scrollbarWidth: "none" }}
+    >
+      {dias.map((d) => {
+        const activo = d.id === visto;
+        const esHoy = d.id === hoy;
+        return (
+          <button
+            key={d.id}
+            data-activo={activo ? "1" : "0"}
+            onClick={() => onSelect(d.id)}
+            style={{
+              flexShrink: 0,
+              borderRadius: 999,
+              padding: "9px 16px",
+              border: `1px solid ${activo ? "transparent" : C.line2}`,
+              background: activo ? C.dietAccent : "transparent",
+              color: activo ? C.onAccent : C.muted,
+              fontSize: 13,
+              fontWeight: 600,
+              fontFamily: FONT,
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+            }}
+          >
+            {d.corto}
+            {esHoy && (
+              <span
+                aria-label="es el día de hoy"
+                style={{
+                  width: 6, height: 6, borderRadius: "50%",
+                  background: activo ? C.onAccent : C.dietAccent,
+                  display: "inline-block", flexShrink: 0,
+                }}
+              />
+            )}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -9137,6 +9309,8 @@ function MealCard({
   onPickChoice,
   onEditPlanFood,
   onSwapFood,
+  soloLectura,
+  hora,
 }) {
   const [swapping, setSwapping] = useState(null);
   const extras = items.filter((it) => !it.planKey);
@@ -9157,14 +9331,35 @@ function MealCard({
         className="flex items-center justify-between"
         style={{ marginBottom: items.length || planEntries.length ? 10 : 0 }}
       >
-        <div>
-          <div style={{ color: C.chalk, fontSize: 15, fontWeight: 700 }}>{meal}</div>
+        <div style={{ minWidth: 0 }}>
+          <div className="flex items-center" style={{ gap: 8 }}>
+            <div style={{ color: C.chalk, fontSize: 15, fontWeight: 700 }}>{meal}</div>
+            {hora && (
+              <span
+                style={{
+                  color: C.dietAccent, fontSize: 11.5, fontWeight: 600,
+                  background: "color-mix(in srgb, " + C.dietAccent + " 14%, transparent)",
+                  borderRadius: 999, padding: "3px 9px", flexShrink: 0,
+                  fontVariantNumeric: "tabular-nums",
+                }}
+              >
+                {hora}
+              </span>
+            )}
+          </div>
           <div style={{ color: C.dim, fontSize: 12, marginTop: 2, fontVariantNumeric: "tabular-nums" }}>
-            {Math.round(totals.kcal)} kcal · {Math.round(totals.protein)}P {Math.round(totals.carbs)}C{" "}
-            {Math.round(totals.fat)}G
-            {planEntries.length > 0 && <span style={{ opacity: 0.75 }}> · plan {planTotal} kcal</span>}
+            {soloLectura ? (
+              `${planTotal} kcal`
+            ) : (
+              <>
+                {Math.round(totals.kcal)} kcal · {Math.round(totals.protein)}P {Math.round(totals.carbs)}C{" "}
+                {Math.round(totals.fat)}G
+                {planEntries.length > 0 && <span style={{ opacity: 0.75 }}> · plan {planTotal} kcal</span>}
+              </>
+            )}
           </div>
         </div>
+        {!soloLectura && (
         <button
           onClick={onAdd}
           aria-label={`Añadir a ${meal}`}
@@ -9186,6 +9381,7 @@ function MealCard({
         >
           +
         </button>
+        )}
       </div>
       {planGroups.map((grp) => (
         <PlanChoice key={grp.key} group={grp} planFoods={planFoods} onPick={(i) => onPickChoice(grp.key, i)} />
@@ -9198,6 +9394,7 @@ function MealCard({
           onToggle={() => onTogglePlan(meal, e, checkedKeys.has(e.planKey))}
           onEditFood={() => onEditPlanFood(e.foodId)}
           onSwapFood={onSwapFood ? () => setSwapping(e) : null}
+          soloLectura={soloLectura}
         />
       ))}
       {extras.length > 0 && planEntries.length > 0 && (
@@ -9317,7 +9514,20 @@ function FoodDiary({
   }, []);
   const [textoPlan, setTextoPlan] = useState("");
   const planActivo = plan.activo !== false;
-  const templateId = planTemplateIdFor(selected, schedule, plan.overrides);
+  /* El día que de verdad toca en la fecha elegida. */
+  const templateIdHoy = planTemplateIdFor(selected, schedule, plan.overrides);
+  /* El día que se está MIRANDO. Son dos cosas distintas a propósito: se puede
+     consultar el jueves un lunes sin que eso cambie nada de lo de hoy. Null =
+     se mira el de hoy. Se borra al cambiar de fecha: si no, al pasar al día
+     siguiente seguirías viendo el día del plan que estabas consultando. */
+  const [diaVisto, setDiaVisto] = useState(null);
+  useEffect(() => setDiaVisto(null), [selected]);
+  const templateId = diaVisto && dietTemplates()[diaVisto] ? diaVisto : templateIdHoy;
+  /* Mirando otro día, la pantalla es de SOLO LECTURA: sin casillas ni botón de
+     añadir. Marcar una comida del jueves estando a lunes la registraría en el
+     lunes, que no es lo que nadie espera. */
+  const soloLectura = templateId !== templateIdHoy;
+  const diasPlan = useMemo(() => (planActivo ? diasDelPlan() : []), [planActivo, dietaPropia]);
   /* Después de `planActivo` y `templateId`, que es de lo que depende. */
   const comidas = useMemo(
     () => (planActivo ? mealsDelPlan(templateId) : MEALS),
@@ -9400,11 +9610,6 @@ function FoodDiary({
     resyncLoggedPlan(choices, templateId, next);
   };
 
-  const switchTemplate = () => {
-    const next = templateId === "entreno" ? "descanso" : "entreno";
-    onSetTemplate(selected, next);
-    resyncLoggedPlan(choices, next);
-  };
 
   /* Marcar una línea la registra en el diario; desmarcarla la quita. */
   const togglePlanItem = (meal, entry, isChecked) => {
@@ -9419,6 +9624,48 @@ function FoodDiary({
   return (
     <div>
       <FoodWeekStrip selected={selected} onSelect={setSelected} food={food} />
+
+      {planActivo && (
+        <PlanDayStrip
+          dias={diasPlan}
+          visto={templateId}
+          hoy={templateIdHoy}
+          onSelect={(id) => setDiaVisto(id === templateIdHoy ? null : id)}
+        />
+      )}
+
+      {planActivo && soloLectura && (
+        <Panel style={{ padding: 13, marginBottom: 12 }}>
+          <div className="flex items-center justify-between" style={{ gap: 10 }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ color: C.chalk, fontSize: 13.5, fontWeight: 600 }}>
+                Estás viendo {template ? template.label : "otro día"}
+              </div>
+              <div style={{ color: C.dim, fontSize: 12, marginTop: 2 }}>
+                Solo para mirar: lo de hoy no se toca.
+              </div>
+            </div>
+            <div className="flex" style={{ gap: 7, flexShrink: 0 }}>
+              <button
+                onClick={() => {
+                  onSetTemplate(selected, templateId);
+                  resyncLoggedPlan(choices, templateId);
+                  setDiaVisto(null);
+                }}
+                style={{ background: C.dietAccent, border: "none", borderRadius: 999, padding: "9px 14px", color: C.onAccent, fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: FONT }}
+              >
+                Es el de hoy
+              </button>
+              <button
+                onClick={() => setDiaVisto(null)}
+                style={{ background: "transparent", border: `1px solid ${C.line2}`, borderRadius: 999, padding: "9px 14px", color: C.muted, fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: FONT }}
+              >
+                Volver
+              </button>
+            </div>
+          </div>
+        </Panel>
+      )}
 
       {planActivo ? (
         <Panel style={{ padding: 14, marginBottom: 12 }}>
@@ -9436,12 +9683,9 @@ function FoodDiary({
                 </div>
               )}
             </div>
-            <button
-              onClick={switchTemplate}
-              style={{ background: "transparent", border: `1px solid ${C.line2}`, borderRadius: 999, padding: "8px 13px", color: C.dietAccent, fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: FONT, flexShrink: 0 }}
-            >
-              Cambiar
-            </button>
+            {/* El botón "Cambiar" de antes alternaba entreno/descanso y se
+                quedaba corto con un plan de siete días. Ahora el día se elige
+                en la tira de arriba y se fija con "Es el de hoy". */}
           </div>
           <div className="flex" style={{ gap: 14, marginTop: 10, flexWrap: "wrap" }}>
             {/* Importar tiene que estar AQUÍ también. Estaba solo en el bloque
@@ -9611,7 +9855,9 @@ function FoodDiary({
         </Panel>
       )}
 
-      <DailyFoodSummary consumed={consumed} target={effectiveTarget} />
+      {/* Mirando otro día no se enseña: cruzaría el objetivo del día que se
+          mira con lo comido HOY, y el contador diría cualquier cosa. */}
+      {!soloLectura && <DailyFoodSummary consumed={consumed} target={effectiveTarget} />}
       {comidas.map((meal) => {
         const { entries, groups } = planActivo
           ? planMealPlan(templateId, meal, choices, planFoods, subs)
@@ -9631,6 +9877,8 @@ function FoodDiary({
             onEditPlanFood={setEditingFood}
             onAdd={() => setAddingMeal(meal)}
             onDeleteItem={(itemId) => onDeleteFoodItem(selected, meal, itemId)}
+            soloLectura={soloLectura}
+            hora={planActivo ? horaDeComida(meal, templateId, plan.horas) : null}
           />
         );
       })}
