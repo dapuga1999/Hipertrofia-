@@ -463,6 +463,42 @@ la dieta así y seleccionar por día". De ahí tres piezas:
   Las de Commons suelen ser CC-BY-SA, así que **tocará atribución visible**,
   como la de RepDB en Perfil. El código ya está listo y el hueco reservado.
 
+## Calculadora de equivalencias (16/12/2026)
+
+"Tengo que ponerme 30 g de queso de untar pero tengo mozzarella." El botón ⇄
+del plan ya hacía esto, pero **solo entre alimentos del catálogo y solo sobre
+una línea del plan**; ninguno de esos dos estaba en ningún catálogo. De ahí
+`EquivalenciaSheet`, en Dieta, tras el botón "⇄ Me toca un alimento y tengo
+otro". Disponible con plan y sin él: la pregunta no depende de que haya plan.
+
+- **Reutiliza `FoodPickerSheet` con el prop nuevo `onPickFood`.** Con ese prop
+  el selector devuelve el alimento y se cierra, en vez de pasar por la
+  pantalla de cantidad. Sale gratis el buscador de Open Food Facts, el escáner
+  y el formulario de alimento propio, que es lo que hace falta para algo que
+  no está en ningún plan.
+- **`normalizarAlimento` existe porque hay DOS formas de alimento** según de
+  dónde salga: el plan trae `{kcal, p, c, g}` y Open Food Facts
+  `{kcal100, protein100, carbs100, fat100}`. Sin unificarlos no se puede
+  calcular con los dos mezclados.
+- **`macroDominante` elige qué igualar** mirando de dónde vienen las calorías
+  del alimento que se quita: grasa para un queso, proteína para el pollo,
+  hidratos para el arroz. Si ninguno llega al 45% (un plato mezclado) iguala
+  calorías, que es lo honesto. El usuario puede cambiarlo, y al cambiar el
+  alimento el macro vuelve a automático: el elegido era para el anterior.
+- **`redondearCantidad` usa paso de 1 g por debajo de 50 g**, no los 5 g del
+  resto de la app: en un queso o un aceite la respuesta cae en 15 g y ahí
+  redondear de cinco en cinco es un error del 30%.
+- Si el alimento nuevo no tiene el macro que se iguala (proteína de un
+  aceite), **se dice que no hay equivalencia posible** en vez de devolver un
+  número enorme o cero.
+- Se enseñan SIEMPRE los cuatro valores, objetivo → resultado con su
+  diferencia, y la que se pasa de margen va en ámbar: igualar un macro
+  descuadra los otros y esconderlo sería mentir.
+- Verificado en navegador: 180 g pollo → 195 g ternera (lo mismo que ya daba
+  el ⇄ del plan), 30 g queso de untar → 16 g mozzarella igualando grasa,
+  10 g aceite → 385 g pollo, y el aviso cuando se pide proteína de un aceite.
+  También el camino sin plan: alimento propio tecleado a mano.
+
 ## Suplementos (16/12/2026)
 
 Dani empezó con creatina y pidió un recordatorio. `SupplementsCard`, en Dieta,

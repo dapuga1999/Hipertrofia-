@@ -8474,7 +8474,13 @@ function BarcodeScanner({ onDetect, onCancel }) {
   );
 }
 
-function FoodPickerSheet({ meal, recentFoods, onAdd, onSaveRecent, onClose }) {
+/* `onPickFood` lo usa la calculadora de equivalencias: ahí no se quiere
+   registrar nada, solo coger el alimento con sus valores por 100 g. Con ese
+   prop el selector devuelve el alimento y se cierra, sin pasar por la pantalla
+   de cantidad. Reutilizarlo entero sale gratis y trae el buscador de Open Food
+   Facts, el escáner y los recientes, que es justo lo que hace falta para un
+   alimento que no está en ningún plan. */
+function FoodPickerSheet({ meal, recentFoods, onAdd, onSaveRecent, onClose, onPickFood }) {
   const [q, setQ] = useState("");
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -8517,9 +8523,18 @@ function FoodPickerSheet({ meal, recentFoods, onAdd, onSaveRecent, onClose }) {
     ? "Cantidad"
     : scanning
     ? "Escanear código de barras"
+    : onPickFood
+    ? meal
     : `Añadir a ${meal}`;
 
-  const handlePick = (food) => setSelectedFood(food);
+  const handlePick = (food) => {
+    if (onPickFood) {
+      onSaveRecent(food);
+      onPickFood(food);
+      return;
+    }
+    setSelectedFood(food);
+  };
   const handleConfirmQuantity = (entry) => {
     onSaveRecent(selectedFood);
     onAdd(entry);
@@ -9153,6 +9168,281 @@ function podarTomado(tomado, hoyISO) {
   return out;
 }
 
+/* ── Calculadora de equivalencias ──────────────────────────────────────
+   "Tengo que ponerme 30 g de queso de untar pero tengo mozzarella." El botón
+   ⇄ del plan ya hacía esto, pero solo entre alimentos del catálogo y solo
+   sobre una línea del plan; aquí los dos alimentos pueden ser cualquiera,
+   incluidos los que no están en ningún plan, porque se cogen del buscador de
+   Open Food Facts. */
+
+/* Los alimentos vienen en DOS formas distintas según de dónde salgan: los del
+   plan traen {kcal, p, c, g} y los de Open Food Facts {kcal100, protein100,
+   carbs100, fat100}. Esto los deja a todos iguales para poder calcular. */
+function normalizarAlimento(f) {
+  if (!f) return null;
+  const esPlan = f.kcal !== undefined && f.p !== undefined;
+  return {
+    nombre: f.name || f.nombre || "",
+    emoji: f.emoji || "\U0001f37d️",
+    /* Los del plan pueden ir por unidades (1 huevo); los de Open Food Facts
+       siempre vienen por 100 g. */
+    unidad: esPlan && f.unit === "ud" ? "ud" : "g",
+    por: esPlan
+      ? { kcal: f.kcal, p: f.p, c: f.c, g: f.g }
+      : { kcal: f.kcal100, p: f.protein100, c: f.carbs100, g: f.fat100 },
+  };
+}
+
+/* Qué macro tiene sentido igualar, mirando de dónde vienen las calorías del
+   alimento que se quita. Un queso de untar es grasa, el pollo es proteína y
+   el arroz hidratos; cuando ninguno manda con claridad (un plato mezclado),
+   lo honesto es igualar las calorías. */
+function macroDominante(por) {
+  if (!por || !por.kcal) return "kcal";
+  const reparto = { p: por.p * 4, c: por.c * 4, g: por.g * 9 };
+  const total = reparto.p + reparto.c + reparto.g;
+  if (!total) return "kcal";
+  const [clave, valor] = Object.entries(reparto).sort((a, b) => b[1] - a[1])[0];
+  return valor / total >= 0.45 ? clave : "kcal";
+}
+
+/* Paso de redondeo según el tamaño: a 5 g como en el resto de la app, pero a
+   1 g por debajo de 50. En un queso o un aceite la respuesta cae en 15 g, y
+   ahí redondear de cinco en cinco es un error del 30%. */
+function redondearCantidad(x, unidad) {
+  if (unidad === "ud") return Math.max(1, Math.round(x));
+  if (x < 50) return Math.max(1, Math.round(x));
+  return Math.round(x / 5) * 5;
+}
+
+function EquivalenciaSheet({ recentFoods, planFoods, onSaveRecent, onClose }) {
+  const [quito, setQuito] = useState(null);
+  const [pongo, setPongo] = useState(null);
+  const [cantidad, setCantidad] = useState("");
+  const [macro, setMacro] = useState(null); // null = el que decida el alimento
+  const [eligiendo, setEligiendo] = useState(null); // "quito" | "pongo"
+
+  const a = useMemo(() => normalizarAlimento(quito), [quito]);
+  const b = useMemo(() => normalizarAlimento(pongo), [pongo]);
+  const macroUsado = macro || (a ? macroDominante(a.por) : "kcal");
+
+  const calculo = useMemo(() => {
+    const qty = parseFloat(String(cantidad).replace(",", "."));
+    if (!a || !b || !qty || qty <= 0) return null;
+    const factorA = a.unidad === "ud" ? qty : qty / 100;
+    const objetivo = {
+      kcal: a.por.kcal * factorA,
+      p: a.por.p * factorA,
+      c: a.por.c * factorA,
+      g: a.por.g * factorA,
+    };
+    const porB = b.por[macroUsado];
+    /* Sin ese macro en el alimento nuevo no hay nada que igualar: 0 g de
+       grasa no pueden dar los 3 g de grasa que se quitan, por mucho que se
+       suba la cantidad. */
+    if (!porB) return { imposible: true, objetivo };
+    const bruto = (objetivo[macroUsado] / porB) * (b.unidad === "ud" ? 1 : 100);
+    const cant = redondearCantidad(bruto, b.unidad);
+    const factorB = b.unidad === "ud" ? cant : cant / 100;
+    const logrado = {
+      kcal: b.por.kcal * factorB,
+      p: b.por.p * factorB,
+      c: b.por.c * factorB,
+      g: b.por.g * factorB,
+    };
+    return { cant, objetivo, logrado };
+  }, [a, b, cantidad, macroUsado]);
+
+  const ranura = (quien, valor, etiqueta) => (
+    <button
+      onClick={() => setEligiendo(quien)}
+      style={{
+        width: "100%", textAlign: "left", background: C.panel2,
+        border: `1px solid ${C.line2}`, borderRadius: 12, padding: "13px 14px",
+        cursor: "pointer", fontFamily: FONT, display: "flex",
+        alignItems: "center", gap: 11,
+      }}
+    >
+      <span style={{ fontSize: 22, flexShrink: 0 }}>{valor ? valor.emoji : "＋"}</span>
+      <span style={{ minWidth: 0, flex: 1 }}>
+        <span style={{ display: "block", color: C.dim, fontSize: 11, fontWeight: 700, letterSpacing: 0.5 }}>
+          {etiqueta}
+        </span>
+        <span style={{ display: "block", color: valor ? C.chalk : C.muted, fontSize: 14.5, fontWeight: 600, marginTop: 2 }}>
+          {valor ? valor.nombre : "Elegir alimento"}
+        </span>
+      </span>
+    </button>
+  );
+
+  const MACROS = [
+    ["kcal", "Calorías"],
+    ["p", "Proteína"],
+    ["c", "Hidratos"],
+    ["g", "Grasa"],
+  ];
+  const unidades = (x, u) => (u === "ud" ? `${x} ud` : `${x} g`);
+  const fila = (nombre, clave, dec) => {
+    if (!calculo || calculo.imposible) return null;
+    const o = calculo.objetivo[clave];
+    const l = calculo.logrado[clave];
+    const r = (v) => (dec ? Math.round(v * 10) / 10 : Math.round(v));
+    const dif = r(l) - r(o);
+    const esElIgualado = clave === macroUsado;
+    return (
+      <div key={clave} className="flex items-center justify-between" style={{ padding: "7px 0", gap: 10 }}>
+        <span style={{ color: esElIgualado ? C.chalk : C.muted, fontSize: 13, fontWeight: esElIgualado ? 600 : 400 }}>
+          {nombre}
+        </span>
+        <span style={{ color: C.dim, fontSize: 13, fontVariantNumeric: "tabular-nums" }}>
+          {r(o)} <span style={{ opacity: 0.5 }}>→</span>{" "}
+          <span style={{ color: C.chalk, fontWeight: 600 }}>{r(l)}</span>
+          {dif !== 0 && (
+            <span style={{ color: Math.abs(dif) > (clave === "kcal" ? MARGEN_KCAL : 3) ? C.progAccent : C.dim, marginLeft: 6 }}>
+              {dif > 0 ? "+" : ""}{r(dif)}
+            </span>
+          )}
+        </span>
+      </div>
+    );
+  };
+
+  if (eligiendo) {
+    return (
+      <FoodPickerSheet
+        meal={eligiendo === "quito" ? "Lo que toca" : "Lo que tengo"}
+        recentFoods={recentFoods}
+        onSaveRecent={onSaveRecent}
+        onClose={() => setEligiendo(null)}
+        onPickFood={(f) => {
+          if (eligiendo === "quito") {
+            setQuito(f);
+            /* El macro vuelve a decidirlo el alimento: el que estaba elegido
+               era para el anterior y puede no tener sentido para este. */
+            setMacro(null);
+          } else setPongo(f);
+          setEligiendo(null);
+        }}
+      />
+    );
+  }
+
+  return (
+    <div
+      onClick={onClose}
+      style={{
+        position: "fixed", inset: 0, background: C.scrim, zIndex: 60,
+        display: "flex", alignItems: "flex-end",
+      }}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          width: "100%", maxHeight: "92vh", overflowY: "auto",
+          background: C.panel, borderRadius: "20px 20px 0 0",
+          padding: `18px 18px calc(18px + env(safe-area-inset-bottom))`,
+        }}
+      >
+        <div className="flex items-center justify-between" style={{ marginBottom: 15 }}>
+          <div style={{ color: C.chalk, fontSize: 17, fontWeight: 700 }}>Equivalencia</div>
+          <button
+            onClick={onClose}
+            style={{ background: "none", border: "none", color: C.muted, fontSize: 22, cursor: "pointer", padding: 0, lineHeight: 1 }}
+            aria-label="Cerrar"
+          >
+            ×
+          </button>
+        </div>
+
+        {ranura("quito", a, "LO QUE TOCA")}
+
+        <div className="flex items-center" style={{ gap: 10, margin: "11px 0" }}>
+          <input
+            inputMode="decimal"
+            value={cantidad}
+            onChange={(e) => setCantidad(e.target.value)}
+            placeholder="Cantidad"
+            style={{
+              flex: 1, background: C.panel2, border: `1px solid ${C.line2}`,
+              borderRadius: 12, padding: "13px 14px", color: C.chalk,
+              fontSize: 16, fontFamily: FONT, outline: "none",
+              fontVariantNumeric: "tabular-nums",
+            }}
+          />
+          <span style={{ color: C.muted, fontSize: 14, flexShrink: 0, width: 26 }}>
+            {a ? (a.unidad === "ud" ? "ud" : "g") : "g"}
+          </span>
+        </div>
+
+        {ranura("pongo", b, "LO QUE TENGO")}
+
+        <div style={{ marginTop: 16 }}>
+          <div style={{ color: C.dim, fontSize: 11, fontWeight: 700, letterSpacing: 0.5, marginBottom: 8 }}>
+            IGUALAR
+          </div>
+          <div className="flex" style={{ gap: 7, flexWrap: "wrap" }}>
+            {MACROS.map(([clave, nombre]) => {
+              const activo = clave === macroUsado;
+              return (
+                <button
+                  key={clave}
+                  onClick={() => setMacro(clave)}
+                  style={{
+                    borderRadius: 999, padding: "8px 14px",
+                    border: `1px solid ${activo ? "transparent" : C.line2}`,
+                    background: activo ? C.dietAccent : "transparent",
+                    color: activo ? C.onAccent : C.muted,
+                    fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: FONT,
+                  }}
+                >
+                  {nombre}
+                </button>
+              );
+            })}
+          </div>
+          {a && !macro && (
+            <div style={{ color: C.dim, fontSize: 11.5, marginTop: 8, lineHeight: 1.45 }}>
+              Elegido automáticamente: de ahí vienen casi todas las calorías de{" "}
+              {a.nombre.toLowerCase()}. Tócalo para cambiarlo.
+            </div>
+          )}
+        </div>
+
+        {calculo && calculo.imposible && (
+          <div style={{ color: C.muted, fontSize: 13, lineHeight: 1.5, marginTop: 18, padding: 13, background: C.panel2, borderRadius: 12 }}>
+            {b.nombre} no tiene {MACROS.find(([k]) => k === macroUsado)[1].toLowerCase()}, así que por ahí
+            no hay equivalencia posible. Prueba a igualar las calorías.
+          </div>
+        )}
+
+        {calculo && !calculo.imposible && (
+          <div style={{ marginTop: 18, padding: 15, background: C.panel2, borderRadius: 14 }}>
+            <div style={{ color: C.dietAccent, fontSize: 25, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
+              {unidades(calculo.cant, b.unidad)}
+            </div>
+            <div style={{ color: C.muted, fontSize: 13.5, marginTop: 3 }}>
+              de {b.nombre}
+            </div>
+            <div style={{ borderTop: `1px solid ${C.line}`, marginTop: 13, paddingTop: 5 }}>
+              {fila("Calorías", "kcal", false)}
+              {fila("Proteína", "p", true)}
+              {fila("Hidratos", "c", true)}
+              {fila("Grasa", "g", true)}
+            </div>
+          </div>
+        )}
+
+        {!calculo && (
+          <div style={{ color: C.dim, fontSize: 12.5, lineHeight: 1.5, marginTop: 18 }}>
+            Elige los dos alimentos y la cantidad que te toca. Si el que tienes
+            no está en tu plan, búscalo por nombre o escanea el código de barras.
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /* Bloque de suplementos del día. Va ARRIBA, justo bajo el contador, y no al
    final de la pestaña: existe para que no se olviden, y abajo del todo no lo
    vería nadie. Para que quepa ahí sin estorbar, cuando está todo tomado se
@@ -9771,6 +10061,7 @@ function FoodDiary({
      se mira el de hoy. Se borra al cambiar de fecha: si no, al pasar al día
      siguiente seguirías viendo el día del plan que estabas consultando. */
   const [diaVisto, setDiaVisto] = useState(null);
+  const [equivalencia, setEquivalencia] = useState(false);
   useEffect(() => setDiaVisto(null), [selected]);
   const templateId = diaVisto && dietTemplates()[diaVisto] ? diaVisto : templateIdHoy;
   /* Mirando otro día, la pantalla es de SOLO LECTURA: sin casillas ni botón de
@@ -10109,6 +10400,15 @@ function FoodDiary({
           mira con lo comido HOY, y el contador diría cualquier cosa. */}
       {!soloLectura && <DailyFoodSummary consumed={consumed} target={effectiveTarget} />}
 
+      {equivalencia && (
+        <EquivalenciaSheet
+          recentFoods={foods}
+          planFoods={planFoods}
+          onSaveRecent={onSaveRecentFood}
+          onClose={() => setEquivalencia(false)}
+        />
+      )}
+
       <SupplementsCard
         supps={supps || SUPPS_DEFAULT}
         fecha={selected}
@@ -10117,6 +10417,22 @@ function FoodDiary({
         onAdd={onAddSupp}
         onRemove={onRemoveSupp}
       />
+
+      {/* Siempre disponible, con plan o sin él: la pregunta "me toca X pero
+          tengo Y" no depende de que haya un plan escrito. */}
+      {!soloLectura && (
+        <button
+          onClick={() => setEquivalencia(true)}
+          style={{
+            width: "100%", background: "transparent", border: `1px dashed ${C.line2}`,
+            borderRadius: 14, padding: "13px 14px", marginBottom: 12,
+            color: C.muted, fontSize: 13.5, fontWeight: 600,
+            cursor: "pointer", fontFamily: FONT,
+          }}
+        >
+          ⇄ Me toca un alimento y tengo otro
+        </button>
+      )}
       {comidas.map((meal) => {
         const { entries, groups } = planActivo
           ? planMealPlan(templateId, meal, choices, planFoods, subs)
