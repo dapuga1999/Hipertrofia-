@@ -2388,6 +2388,7 @@ const K_PLAN = k("plan:v1"); // elecciones del plan por fecha + plantilla forzad
 const K_PLAN_FOODS = k("plan-foods:v1"); // correcciones de etiqueta sobre PLAN_FOODS
 const K_ROUTINE = k("routine:v1"); // rutina propia del perfil; sin ella se usa DAYS
 const K_DIET = k("diet:v1"); // plan de comidas propio; sin él se usan DIET_TEMPLATES
+const K_SUPPS = k("supps:v1"); // suplementos del perfil y qué días se tomaron
 
 async function loadKey(key, fallback) {
   try {
@@ -9103,6 +9104,218 @@ function PlanRow({ entry, checked, onToggle, onEditFood, onSwapFood, soloLectura
   );
 }
 
+const SUPPS_DEFAULT = { lista: [], tomado: {} };
+
+/* Sugerencias de un toque para no obligar a teclear el primero. Son solo eso,
+   sugerencias: la dosis se puede editar después. La creatina va primero y con
+   5 g porque es la dosis de mantenimiento estándar. */
+const SUPPS_SUGERIDOS = [
+  { nombre: "Creatina", dosis: "5 g", emoji: "⚡" },
+  { nombre: "Proteína en polvo", dosis: "30 g", emoji: "🥛" },
+  { nombre: "Vitamina D", dosis: "1 cápsula", emoji: "☀️" },
+  { nombre: "Omega 3", dosis: "1 cápsula", emoji: "🐟" },
+  { nombre: "Magnesio", dosis: "1 cápsula", emoji: "💊" },
+];
+
+/* Días seguidos tomando TODO lo de la lista, contando hacia atrás desde hoy.
+   Hoy sin terminar no rompe la racha: a las 9 de la mañana casi nadie se ha
+   tomado ya los suplementos del día, y ver "0 días" ahí sería desmoralizante
+   y falso. Por eso, si hoy está incompleto, se cuenta desde ayer. */
+function rachaSupps(supps, hoyISO) {
+  const lista = supps.lista || [];
+  if (!lista.length) return 0;
+  const completo = (iso) => {
+    const hechos = (supps.tomado || {})[iso] || [];
+    return lista.every((x) => hechos.includes(x.id));
+  };
+  const d = new Date(hoyISO + "T12:00:00");
+  if (!completo(hoyISO)) d.setDate(d.getDate() - 1);
+  let n = 0;
+  while (completo(d.toISOString().slice(0, 10)) && n < 3650) {
+    n += 1;
+    d.setDate(d.getDate() - 1);
+  }
+  return n;
+}
+
+/* Un registro por día crece para siempre y localStorage tiene ~5 MB para
+   TODA la app, con los GIFs de los ejercicios compitiendo por el mismo
+   hueco. Se guardan 400 días: más que de sobra para la racha y para mirar
+   atrás, y acotado. */
+function podarTomado(tomado, hoyISO) {
+  const limite = new Date(hoyISO + "T12:00:00");
+  limite.setDate(limite.getDate() - 400);
+  const corte = limite.toISOString().slice(0, 10);
+  const out = {};
+  for (const [iso, ids] of Object.entries(tomado || {})) {
+    if (iso >= corte && ids && ids.length) out[iso] = ids;
+  }
+  return out;
+}
+
+/* Bloque de suplementos del día. Va ARRIBA, justo bajo el contador, y no al
+   final de la pestaña: existe para que no se olviden, y abajo del todo no lo
+   vería nadie. Para que quepa ahí sin estorbar, cuando está todo tomado se
+   recoge a una sola línea. */
+function SupplementsCard({ supps, fecha, onToggle, onAdd, onRemove, soloLectura }) {
+  const [abierto, setAbierto] = useState(false);
+  const [nuevo, setNuevo] = useState(null); // {nombre, dosis} mientras se escribe
+  const lista = supps.lista || [];
+  const hechos = (supps.tomado || {})[fecha] || [];
+  const pendientes = lista.filter((x) => !hechos.includes(x.id));
+  const racha = useMemo(() => rachaSupps(supps, fecha), [supps, fecha]);
+  const todoHecho = lista.length > 0 && !pendientes.length;
+  /* Recogido cuando no queda nada que hacer, salvo que lo abran a mano. */
+  const recogido = todoHecho && !abierto;
+
+  const campo = (valor, set, ph, ancho) => (
+    <input
+      value={valor}
+      onChange={(e) => set(e.target.value)}
+      placeholder={ph}
+      style={{
+        flex: ancho, minWidth: 0, background: C.panel2, border: `1px solid ${C.line2}`,
+        borderRadius: 10, padding: "10px 11px", color: C.chalk,
+        fontSize: 16, fontFamily: FONT, outline: "none",
+      }}
+    />
+  );
+
+  return (
+    <Panel style={{ padding: recogido ? "12px 14px" : 14, marginBottom: 12 }}>
+      <div
+        className="flex items-center justify-between"
+        style={{ gap: 10, cursor: todoHecho ? "pointer" : "default" }}
+        onClick={() => todoHecho && setAbierto((x) => !x)}
+      >
+        <div className="flex items-center" style={{ gap: 8, minWidth: 0 }}>
+          <span style={{ color: C.dim, fontSize: 11, fontWeight: 700, letterSpacing: 0.6 }}>
+            SUPLEMENTOS
+          </span>
+          {todoHecho && (
+            <span style={{ color: C.dietAccent, fontSize: 12.5, fontWeight: 600 }}>
+              ✓ todo tomado
+            </span>
+          )}
+          {!todoHecho && lista.length > 0 && (
+            <span style={{ color: C.muted, fontSize: 12.5 }}>
+              {pendientes.length} pendiente{pendientes.length === 1 ? "" : "s"}
+            </span>
+          )}
+        </div>
+        {racha > 1 && (
+          <span style={{ color: C.dim, fontSize: 12, flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>
+            {racha} días seguidos
+          </span>
+        )}
+      </div>
+
+      {!recogido && (
+        <>
+          {lista.map((sup) => {
+            const hecho = hechos.includes(sup.id);
+            return (
+              <div
+                key={sup.id}
+                className="flex items-center"
+                style={{ gap: 11, padding: "11px 0 0", opacity: hecho ? 0.6 : 1 }}
+              >
+                {!soloLectura && (
+                  <button
+                    onClick={() => onToggle(sup.id)}
+                    aria-label={`${hecho ? "Desmarcar" : "Marcar"} ${sup.nombre}`}
+                    style={{
+                      width: 26, height: 26, flexShrink: 0, borderRadius: "50%",
+                      border: `2px solid ${hecho ? C.dietAccent : C.line2}`,
+                      background: hecho ? C.dietAccent : "transparent",
+                      cursor: "pointer", display: "flex", alignItems: "center",
+                      justifyContent: "center", padding: 0,
+                    }}
+                  >
+                    {hecho && (
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
+                        <path d="M5 12.5L10 17.5L19 7" stroke={C.onAccent} strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    )}
+                  </button>
+                )}
+                <span style={{ fontSize: 19, flexShrink: 0 }}>{sup.emoji || "💊"}</span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div
+                    style={{
+                      color: C.chalk, fontSize: 14.5, fontWeight: 600,
+                      textDecoration: hecho ? "line-through" : "none",
+                    }}
+                  >
+                    {sup.nombre}
+                  </div>
+                  {sup.dosis && <div style={{ color: C.dim, fontSize: 12, marginTop: 1 }}>{sup.dosis}</div>}
+                </div>
+                {!soloLectura && (
+                  <button
+                    onClick={() => onRemove(sup.id)}
+                    aria-label={`Quitar ${sup.nombre}`}
+                    style={{ background: "none", border: "none", color: C.dim, cursor: "pointer", fontSize: 19, padding: "4px 6px", lineHeight: 1 }}
+                  >
+                    −
+                  </button>
+                )}
+              </div>
+            );
+          })}
+
+          {!soloLectura && !nuevo && (
+            <div className="flex" style={{ gap: 7, flexWrap: "wrap", marginTop: lista.length ? 13 : 11 }}>
+              {SUPPS_SUGERIDOS.filter((x) => !lista.some((y) => y.nombre === x.nombre)).map((x) => (
+                <button
+                  key={x.nombre}
+                  onClick={() => onAdd(x)}
+                  style={{ background: "transparent", border: `1px dashed ${C.line2}`, borderRadius: 999, padding: "7px 12px", color: C.muted, fontSize: 12.5, cursor: "pointer", fontFamily: FONT }}
+                >
+                  + {x.emoji} {x.nombre}
+                </button>
+              ))}
+              <button
+                onClick={() => setNuevo({ nombre: "", dosis: "" })}
+                style={{ background: "transparent", border: `1px dashed ${C.line2}`, borderRadius: 999, padding: "7px 12px", color: C.muted, fontSize: 12.5, cursor: "pointer", fontFamily: FONT }}
+              >
+                + Otro
+              </button>
+            </div>
+          )}
+
+          {nuevo && (
+            <div style={{ marginTop: 13 }}>
+              <div className="flex" style={{ gap: 8 }}>
+                {campo(nuevo.nombre, (v) => setNuevo((n) => ({ ...n, nombre: v })), "Nombre", 2)}
+                {campo(nuevo.dosis, (v) => setNuevo((n) => ({ ...n, dosis: v })), "Dosis", 1)}
+              </div>
+              <div className="flex" style={{ gap: 8, marginTop: 9 }}>
+                <Btn
+                  variant="diet"
+                  onClick={() => {
+                    if (!nuevo.nombre.trim()) return;
+                    onAdd({ nombre: nuevo.nombre.trim(), dosis: nuevo.dosis.trim() });
+                    setNuevo(null);
+                  }}
+                >
+                  Añadir
+                </Btn>
+                <button
+                  onClick={() => setNuevo(null)}
+                  style={{ background: "transparent", border: `1px solid ${C.line2}`, borderRadius: 12, padding: "0 16px", color: C.muted, fontSize: 13.5, fontWeight: 600, cursor: "pointer", fontFamily: FONT }}
+                >
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </Panel>
+  );
+}
+
 /* Tira de días del plan. Sirve para DOS cosas a la vez, y es la razón de que
    exista: consultar qué toca cualquier otro día sin tocar lo de hoy, y fijar
    qué día del plan toca hoy (lo que antes hacía el botón "Cambiar", que solo
@@ -9514,6 +9727,10 @@ function FoodDiary({
   perfilNombre,
   onSetTemplate,
   onEditPlanFood,
+  supps,
+  onToggleSupp,
+  onAddSupp,
+  onRemoveSupp,
 }) {
   const [selected, setSelected] = useState(todayISO());
   const [addingMeal, setAddingMeal] = useState(null);
@@ -9891,6 +10108,15 @@ function FoodDiary({
       {/* Mirando otro día no se enseña: cruzaría el objetivo del día que se
           mira con lo comido HOY, y el contador diría cualquier cosa. */}
       {!soloLectura && <DailyFoodSummary consumed={consumed} target={effectiveTarget} />}
+
+      <SupplementsCard
+        supps={supps || SUPPS_DEFAULT}
+        fecha={selected}
+        soloLectura={soloLectura}
+        onToggle={(id) => onToggleSupp(selected, id)}
+        onAdd={onAddSupp}
+        onRemove={onRemoveSupp}
+      />
       {comidas.map((meal) => {
         const { entries, groups } = planActivo
           ? planMealPlan(templateId, meal, choices, planFoods, subs)
@@ -9964,6 +10190,10 @@ function DietaView({
   perfilNombre,
   onSetTemplate,
   onEditPlanFood,
+  supps,
+  onToggleSupp,
+  onAddSupp,
+  onRemoveSupp,
 }) {
   const [editing, setEditing] = useState(false);
   const { profile, weights, adjustment, mealCount } = nutrition;
@@ -10046,6 +10276,10 @@ function DietaView({
         perfilNombre={perfilNombre}
         onSetTemplate={onSetTemplate}
         onEditPlanFood={onEditPlanFood}
+        supps={supps}
+        onToggleSupp={onToggleSupp}
+        onAddSupp={onAddSupp}
+        onRemoveSupp={onRemoveSupp}
       />
 
       {profile && !editing && (
@@ -10107,10 +10341,11 @@ export default function App() {
   const [dietaPropia, setDietaPropia] = useState(() => DIETA_PROPIA);
   const [plan, setPlan] = useState(PLAN_DEFAULT);
   const [planFoodOverrides, setPlanFoodOverrides] = useState({});
+  const [supps, setSupps] = useState(SUPPS_DEFAULT);
 
   useEffect(() => {
     (async () => {
-      const [l, cfg, ses, md, sw, ord, cex, nut, fd, fds, pl, pfo] = await Promise.all([
+      const [l, cfg, ses, md, sw, ord, cex, nut, fd, fds, pl, pfo, sup] = await Promise.all([
         loadKey(K_LOG, {}),
         loadKey(K_CFG, {}),
         loadKey(K_SESSION, null),
@@ -10123,6 +10358,7 @@ export default function App() {
         loadKey(K_FOODS, {}),
         loadKey(K_PLAN, PLAN_DEFAULT),
         loadKey(K_PLAN_FOODS, {}),
+        loadKey(K_SUPPS, SUPPS_DEFAULT),
       ]);
       setLog(l || {});
       setMedia(md || {});
@@ -10143,6 +10379,7 @@ export default function App() {
       setFoods(fds || {});
       setPlan({ ...PLAN_DEFAULT, ...(pl || {}) });
       setPlanFoodOverrides(pfo || {});
+      setSupps({ ...SUPPS_DEFAULT, ...(sup || {}) });
       setReady(true);
     })();
   }, []);
@@ -10150,6 +10387,54 @@ export default function App() {
   useEffect(() => {
     if (ready && session) saveKey(K_SESSION, session);
   }, [session, ready]);
+
+  /* Las tres escriben con el mismo patrón del resto de la app: estado nuevo
+     calculado y `saveKey` con ese mismo objeto, no con el estado viejo. */
+  const guardarSupps = useCallback((siguiente) => {
+    setSupps(siguiente);
+    saveKey(K_SUPPS, siguiente);
+  }, []);
+
+  const toggleSupp = useCallback(
+    (fecha, id) => {
+      setSupps((prev) => {
+        const hechos = (prev.tomado || {})[fecha] || [];
+        const nuevos = hechos.includes(id) ? hechos.filter((x) => x !== id) : [...hechos, id];
+        /* Se poda al escribir, no al leer: así el recorte llega de verdad a
+           localStorage en vez de recalcularse en cada render. */
+        const tomado = podarTomado({ ...(prev.tomado || {}), [fecha]: nuevos }, fecha);
+        const sig = { ...prev, tomado };
+        saveKey(K_SUPPS, sig);
+        return sig;
+      });
+    },
+    []
+  );
+
+  const addSupp = useCallback((sup) => {
+    setSupps((prev) => {
+      const id = "s" + Date.now().toString(36);
+      const sig = { ...prev, lista: [...(prev.lista || []), { id, ...sup }] };
+      saveKey(K_SUPPS, sig);
+      return sig;
+    });
+  }, []);
+
+  const removeSupp = useCallback((id) => {
+    setSupps((prev) => {
+      /* Se limpia también de los días ya marcados: si no, un suplemento
+         borrado dejaría su id dentro de `tomado` para siempre, y la racha
+         contaría días por algo que ya no existe. */
+      const tomado = {};
+      for (const [iso, ids] of Object.entries(prev.tomado || {})) {
+        const quedan = ids.filter((x) => x !== id);
+        if (quedan.length) tomado[iso] = quedan;
+      }
+      const sig = { lista: (prev.lista || []).filter((x) => x.id !== id), tomado };
+      saveKey(K_SUPPS, sig);
+      return sig;
+    });
+  }, []);
 
   const setVideo = useCallback(async (exId, videoId) => {
     setVideos((v) => ({ ...v, [exId]: { provider: "youtube", videoId } }));
@@ -10839,6 +11124,10 @@ export default function App() {
                 perfilNombre={(leerPerfiles().lista.find((x) => x.id === PERFIL_ACTIVO) || {}).nombre || "este perfil"}
                 onSetTemplate={setPlanTemplate}
                 onEditPlanFood={editPlanFood}
+                supps={supps}
+                onToggleSupp={toggleSupp}
+                onAddSupp={addSupp}
+                onRemoveSupp={removeSupp}
               />
             )}
             {view === "progreso" && (

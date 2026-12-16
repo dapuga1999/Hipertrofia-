@@ -463,6 +463,35 @@ la dieta así y seleccionar por día". De ahí tres piezas:
   Las de Commons suelen ser CC-BY-SA, así que **tocará atribución visible**,
   como la de RepDB en Perfil. El código ya está listo y el hueco reservado.
 
+## Suplementos (16/12/2026)
+
+Dani empezó con creatina y pidió un recordatorio. `SupplementsCard`, en Dieta,
+**justo debajo del contador y no al final**: existe para que no se olviden, y
+abajo del todo no lo vería nadie. Cuando está todo tomado se recoge a una sola
+línea para no estorbar al plan de comidas, que es lo principal de la pestaña.
+
+- Clave `hipertrofia:supps:v1` (`K_SUPPS`, con el prefijo del perfil):
+  `{lista: [{id, nombre, dosis, emoji}], tomado: {fecha: [ids]}}`.
+- **Fuera del diario de comidas a propósito.** Un suplemento no aporta kcal y
+  meterlo en `food` ensuciaría `sumDayMacros` y los totales por comida.
+- **`rachaSupps` no rompe la racha porque hoy esté sin terminar**: cuenta
+  desde ayer si hoy está incompleto. A las 9 de la mañana casi nadie se ha
+  tomado ya los suplementos, y ver "0 días" ahí sería desmoralizante y falso.
+- **`podarTomado` corta a 400 días, y se poda al ESCRIBIR, no al leer**: así
+  el recorte llega de verdad a `localStorage` en vez de recalcularse en cada
+  render. Un registro por día crece para siempre y los ~5 MB se comparten con
+  los GIFs de los ejercicios.
+- **Quitar un suplemento lo borra también de `tomado`.** Si no, su id se
+  quedaría dentro para siempre y la racha contaría días por algo que ya no
+  existe.
+- `SUPPS_SUGERIDOS` son botones de un toque para no obligar a teclear el
+  primero; la creatina va con 5 g, que es la dosis de mantenimiento estándar.
+- En modo consulta (`soloLectura`, mirando otro día del plan) no se puede
+  marcar, igual que las comidas.
+- Verificado en navegador: añadir, marcar, persistir tras recargar, racha de
+  6 días, la racha aguanta al desmarcar hoy, la poda deja 5 días de 6 al
+  meter uno de hace 500, y 0 casillas mirando otro día.
+
 ## Registro de comidas y Open Food Facts
 
 - Búsqueda de alimentos vía `searchOffFoods`/`lookupOffBarcode`, que llaman a
