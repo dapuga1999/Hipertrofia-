@@ -611,11 +611,20 @@ reparto anterior.
   paralelas → press inclinado con barra → press plano en máquina → press
   militar → elevaciones laterales → reverse pec deck → curl con mancuernas →
   curl bayesian.
-- Día 2 — Espalda + Tríceps (7 ejercicios, 19 series): jalón al pecho → jalón
-  unilateral → seal row → remo en máquina T → **remo unilateral en máquina** →
+- Día 2 — Espalda + Tríceps (7 ejercicios, 19 series): jalón al pecho →
+  **jalón invertido unilateral** → seal row → remo en máquina T → **remo unilateral en máquina** →
   extensión de tríceps sobre la cabeza → press francés. Ojo: el remo
   unilateral del Día 2 es **en máquina** y el del Día 5 **en polea**; son dos
   ejercicios distintos con historiales separados, no los unifiques.
+  **El 16/12/2026 el usuario avisó de que el segundo ejercicio no era el que
+  pone: él hace el jalón unilateral con agarre supino.** Se RENOMBRÓ
+  `unilateral-lat-pulldown` a "Jalón invertido unilateral" en vez de crear un
+  ejercicio nuevo, porque el historial va por id y con un id nuevo habría
+  empezado de cero: lo que lleva registrado en ese hueco siempre fue el
+  invertido, solo que con el nombre equivocado. El agarre normal sigue en el
+  catálogo ampliado como `unilateral-lat-pulldown-pronated`, para no perder la
+  variante. Las dos comparten ilustración (RepDB no tiene un unilateral
+  supino; el movimiento es el mismo y solo cambia el agarre).
 - Día 3 — Pierna (6 ejercicios), orden exacto: abducción → curl femoral
   tumbado → extensión de cuádriceps → hack squat → **hip thrust** → gemelos.
   **Sin prensa.** El hip thrust sustituyó al peso muerto rumano. Primero
