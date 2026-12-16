@@ -463,6 +463,45 @@ la dieta así y seleccionar por día". De ahí tres piezas:
   Las de Commons suelen ser CC-BY-SA, así que **tocará atribución visible**,
   como la de RepDB en Perfil. El código ya está listo y el hueco reservado.
 
+## Alimentos genéricos y búsqueda local (16/12/2026)
+
+"Cuando pongo brócoli no sale." El buscador iba **solo** a Open Food Facts, y
+allí lo que hay son productos de MARCA con código de barras: un genérico como
+brócoli, clara de huevo o garbanzos cocidos no devuelve nada aprovechable. Dos
+piezas, y las dos hacen falta — con la tabla pero sin la búsqueda, los
+alimentos estarían ahí sin que nadie pudiera verlos.
+
+- **`ALIMENTOS_BASE`**: ~150 alimentos genéricos españoles con macros de
+  tabla. Por 100 g de porción comestible y **en crudo salvo que el nombre
+  diga lo contrario**, que va en el NOMBRE a propósito ("Arroz blanco cocido"
+  frente a los 350 kcal del crudo): confundirlos desvía un día entero
+  cientos de kcal. Todos con `source: "estandar"`, ninguno `"etiqueta"`.
+- **`buscarEnCatalogo`** busca sin tildes y sin distinguir mayúsculas
+  ("brocoli" encuentra "Brócoli"), prioriza los que EMPIEZAN por lo buscado
+  ("pan" antes que "panga") y deduplica por nombre.
+- **Responde en el mismo render, sin debounce ni red.** Los 450 ms de espera
+  son para Open Food Facts; el catálogo local sale al instante, y **sigue
+  saliendo sin conexión**. Por eso los avisos de error cambian según haya
+  salido algo local o no: decir "sin resultados" con diez alimentos en
+  pantalla sería absurdo.
+- `catalogoAEntrada` convierte del formato del plan (`{kcal, p, c, g}`) al del
+  selector (`{kcal100, protein100, …}`). Son dos formatos distintos en la
+  misma app; ver también `normalizarAlimento` en la calculadora.
+- **Se quitaron 15 de la tabla que ya existían con el mismo nombre** en
+  `ALT_FOODS` o `PLAN_FOODS`. **No se borró nada de `ALT_FOODS`**, aunque
+  alguno tenga peor nombre: las sustituciones guardadas (`K_PLAN.subs`)
+  apuntan a esos ids y borrarlos las rompería en silencio.
+- Efecto secundario bueno: el ⇄ del plan pasó de ofrecer un puñado de
+  alternativas a decenas (panga, almejas, seitán, berberechos…), todas
+  filtradas ya por `MARGEN_KCAL` y `MARGEN_MACRO`.
+- **Comprobación de coherencia**: se contrastó kcal contra 4P+4C+9G en los
+  151. Seis se salían del 22% y solo uno era error (el puerro, 9 → 12 g de
+  hidratos); los otros cinco son alimentos con mucha fibra (chía, alcachofa,
+  cacao desgrasado), donde la fórmula no cuadra porque la fibra aporta menos
+  de 4 kcal/g y en la etiqueta europea no va dentro de los hidratos. Si se
+  añaden alimentos, pasa la comprobación y **mira cada aviso antes de
+  "corregir"**.
+
 ## Calculadora de equivalencias (16/12/2026)
 
 "Tengo que ponerme 30 g de queso de untar pero tengo mozzarella." El botón ⇄

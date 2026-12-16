@@ -2851,6 +2851,171 @@ const PLAN_FOODS = {
    Entre marcas hay diferencias reales, sobre todo en lácteos y fiambres, así
    que están marcados como tales y `PlanFoodEditor` permite corregirlos.
    -------------------------------------------------------------------------- */
+/* Alimentos genéricos, los de toda la vida: el brócoli, la clara de huevo,
+   los garbanzos cocidos. **No están en Open Food Facts de forma usable**,
+   porque allí lo que hay son productos de marca con su código de barras, y
+   buscar "brócoli" no devuelve nada aprovechable. Sin esta tabla no se
+   podía ni registrarlos ni usarlos como equivalencia.
+
+   Valores por 100 g de porción comestible y en CRUDO salvo que el nombre
+   diga lo contrario; por eso todos llevan source: "estandar" y ninguno
+   "etiqueta": son de tabla, no verificados contra un envase. Lo de crudo
+   vs cocido va en el NOMBRE a propósito (arroz crudo son 350 kcal y cocido
+   130): sin decirlo, confundirlos desvía un día entero cientos de kcal. */
+const ALIMENTOS_BASE = {
+  polloMuslo: { name: "Muslo de pollo sin piel", emoji: "🍗", unit: "g", kcal: 130, p: 19, c: 0, g: 6, source: "estandar", role: "proteina" },
+  pavoPechuga: { name: "Pechuga de pavo", emoji: "🦃", unit: "g", kcal: 110, p: 24, c: 0, g: 1.5, source: "estandar", role: "proteina" },
+  cerdoSolomillo: { name: "Solomillo de cerdo", emoji: "🥩", unit: "g", kcal: 120, p: 22, c: 0, g: 3.5, source: "estandar", role: "proteina" },
+  secretoIberico: { name: "Secreto ibérico", emoji: "🥩", unit: "g", kcal: 290, p: 18, c: 0, g: 24, source: "estandar", role: "proteina" },
+  ternSolomillo: { name: "Solomillo de ternera", emoji: "🥩", unit: "g", kcal: 150, p: 21, c: 0, g: 7, source: "estandar", role: "proteina" },
+  carnePicada5: { name: "Carne picada de ternera 5%", emoji: "🥩", unit: "g", kcal: 137, p: 21, c: 0, g: 5, source: "estandar", role: "proteina" },
+  cordero: { name: "Cordero, pierna", emoji: "🍖", unit: "g", kcal: 200, p: 18, c: 0, g: 14, source: "estandar", role: "proteina" },
+  higadoTernera: { name: "Hígado de ternera", emoji: "🥩", unit: "g", kcal: 135, p: 20, c: 3.9, g: 3.6, source: "estandar", role: "proteina" },
+  chuletaCerdo: { name: "Chuleta de cerdo", emoji: "🍖", unit: "g", kcal: 190, p: 20, c: 0, g: 12, source: "estandar", role: "proteina" },
+  pavoLonchas: { name: "Pavo en lonchas", emoji: "🍖", unit: "g", kcal: 95, p: 17, c: 1.5, g: 2.5, source: "estandar", role: "proteina" },
+  chorizo: { name: "Chorizo", emoji: "🌭", unit: "g", kcal: 455, p: 24, c: 2, g: 38, source: "estandar", role: "grasa" },
+  salchichon: { name: "Salchichón", emoji: "🌭", unit: "g", kcal: 420, p: 23, c: 1.5, g: 36, source: "estandar", role: "grasa" },
+  bacon: { name: "Bacon", emoji: "🥓", unit: "g", kcal: 540, p: 13, c: 0, g: 53, source: "estandar", role: "grasa" },
+  mortadela: { name: "Mortadela", emoji: "🍖", unit: "g", kcal: 310, p: 12, c: 3, g: 27, source: "estandar", role: "grasa" },
+  sobrasada: { name: "Sobrasada", emoji: "🌭", unit: "g", kcal: 480, p: 12, c: 1, g: 47, source: "estandar", role: "grasa" },
+  bacalaoDesalado: { name: "Bacalao desalado", emoji: "🐟", unit: "g", kcal: 108, p: 24, c: 0, g: 1, source: "estandar", role: "proteina" },
+  lenguado: { name: "Lenguado", emoji: "🐟", unit: "g", kcal: 82, p: 17, c: 0, g: 1.5, source: "estandar", role: "proteina" },
+  dorada: { name: "Dorada", emoji: "🐟", unit: "g", kcal: 95, p: 20, c: 0, g: 1.8, source: "estandar", role: "proteina" },
+  lubina: { name: "Lubina", emoji: "🐟", unit: "g", kcal: 97, p: 19, c: 0, g: 2.5, source: "estandar", role: "proteina" },
+  atunFresco: { name: "Atún fresco", emoji: "🐟", unit: "g", kcal: 144, p: 23, c: 0, g: 5, source: "estandar", role: "proteina" },
+  atunLata: { name: "Atún en lata al natural", emoji: "🐟", unit: "g", kcal: 110, p: 25, c: 0, g: 1, source: "estandar", role: "proteina" },
+  atunAceite: { name: "Atún en lata en aceite, escurrido", emoji: "🐟", unit: "g", kcal: 190, p: 25, c: 0, g: 10, source: "estandar", role: "proteina" },
+  sardinas: { name: "Sardinas", emoji: "🐟", unit: "g", kcal: 208, p: 25, c: 0, g: 11.5, source: "estandar", role: "proteina" },
+  caballa: { name: "Caballa", emoji: "🐟", unit: "g", kcal: 205, p: 19, c: 0, g: 14, source: "estandar", role: "proteina" },
+  boquerones: { name: "Boquerones", emoji: "🐟", unit: "g", kcal: 131, p: 20, c: 0, g: 5, source: "estandar", role: "proteina" },
+  rape: { name: "Rape", emoji: "🐟", unit: "g", kcal: 76, p: 15, c: 0, g: 1.5, source: "estandar", role: "proteina" },
+  trucha: { name: "Trucha", emoji: "🐟", unit: "g", kcal: 148, p: 20, c: 0, g: 7, source: "estandar", role: "proteina" },
+  panga: { name: "Panga", emoji: "🐟", unit: "g", kcal: 90, p: 15, c: 0, g: 3, source: "estandar", role: "proteina" },
+  gallo: { name: "Gallo", emoji: "🐟", unit: "g", kcal: 73, p: 16, c: 0, g: 1, source: "estandar", role: "proteina" },
+  pezEspada: { name: "Pez espada", emoji: "🐟", unit: "g", kcal: 110, p: 20, c: 0, g: 3.5, source: "estandar", role: "proteina" },
+  gambas: { name: "Gambas", emoji: "🦐", unit: "g", kcal: 85, p: 18, c: 0, g: 1, source: "estandar", role: "proteina" },
+  langostinos: { name: "Langostinos", emoji: "🦐", unit: "g", kcal: 90, p: 19, c: 0, g: 1, source: "estandar", role: "proteina" },
+  mejillones: { name: "Mejillones", emoji: "🦪", unit: "g", kcal: 86, p: 12, c: 3.7, g: 2.2, source: "estandar", role: "proteina" },
+  almejas: { name: "Almejas", emoji: "🦪", unit: "g", kcal: 73, p: 12, c: 2.5, g: 1, source: "estandar", role: "proteina" },
+  berberechos: { name: "Berberechos", emoji: "🦪", unit: "g", kcal: 75, p: 12, c: 3, g: 1, source: "estandar", role: "proteina" },
+  calamar: { name: "Calamar", emoji: "🦑", unit: "g", kcal: 82, p: 16, c: 1, g: 1.4, source: "estandar", role: "proteina" },
+  pulpo: { name: "Pulpo", emoji: "🐙", unit: "g", kcal: 82, p: 15, c: 2, g: 1, source: "estandar", role: "proteina" },
+  sepia: { name: "Sepia", emoji: "🦑", unit: "g", kcal: 79, p: 16, c: 0.7, g: 1, source: "estandar", role: "proteina" },
+  claraHuevo: { name: "Clara de huevo", emoji: "🥚", unit: "g", kcal: 48, p: 11, c: 0.7, g: 0.2, source: "estandar", role: "proteina" },
+  yemaHuevo: { name: "Yema de huevo", emoji: "🥚", unit: "g", kcal: 322, p: 16, c: 3.6, g: 27, source: "estandar", role: "grasa" },
+  lecheEntera: { name: "Leche entera", emoji: "🥛", unit: "g", kcal: 61, p: 3.2, c: 4.7, g: 3.3, source: "estandar", role: "proteina" },
+  lecheSemi: { name: "Leche semidesnatada", emoji: "🥛", unit: "g", kcal: 46, p: 3.2, c: 4.7, g: 1.6, source: "estandar", role: "proteina" },
+  lecheDesnatada: { name: "Leche desnatada", emoji: "🥛", unit: "g", kcal: 34, p: 3.4, c: 4.8, g: 0.2, source: "estandar", role: "proteina" },
+  yogurNatural: { name: "Yogur natural", emoji: "🥣", unit: "g", kcal: 60, p: 3.5, c: 4.7, g: 3, source: "estandar", role: "proteina" },
+  yogurDesnatado: { name: "Yogur natural desnatado", emoji: "🥣", unit: "g", kcal: 45, p: 4.5, c: 6, g: 0.2, source: "estandar", role: "proteina" },
+  yogurGriego: { name: "Yogur griego", emoji: "🥣", unit: "g", kcal: 115, p: 5, c: 4, g: 9, source: "estandar", role: "proteina" },
+  skyr: { name: "Skyr", emoji: "🥣", unit: "g", kcal: 60, p: 11, c: 4, g: 0.2, source: "estandar", role: "proteina" },
+  kefir: { name: "Kéfir", emoji: "🥛", unit: "g", kcal: 55, p: 3.3, c: 4.5, g: 3, source: "estandar", role: "proteina" },
+  quesoFresco: { name: "Queso fresco tipo Burgos", emoji: "🧀", unit: "g", kcal: 175, p: 13, c: 3, g: 12, source: "estandar", role: "proteina" },
+  mozzarella: { name: "Mozzarella fresca", emoji: "🧀", unit: "g", kcal: 250, p: 18, c: 1, g: 19, source: "estandar", role: "proteina" },
+  mozzarellaRallada: { name: "Mozzarella rallada", emoji: "🧀", unit: "g", kcal: 300, p: 24, c: 2, g: 22, source: "estandar", role: "proteina" },
+  quesoCurado: { name: "Queso curado", emoji: "🧀", unit: "g", kcal: 400, p: 28, c: 1.5, g: 32, source: "estandar", role: "grasa" },
+  quesoSemicurado: { name: "Queso semicurado", emoji: "🧀", unit: "g", kcal: 370, p: 25, c: 2, g: 29, source: "estandar", role: "grasa" },
+  parmesano: { name: "Parmesano", emoji: "🧀", unit: "g", kcal: 400, p: 36, c: 0, g: 28, source: "estandar", role: "proteina" },
+  quesoAzul: { name: "Queso azul", emoji: "🧀", unit: "g", kcal: 350, p: 21, c: 2, g: 29, source: "estandar", role: "grasa" },
+  quesoUntarLigero: { name: "Queso de untar ligero", emoji: "🧀", unit: "g", kcal: 130, p: 6, c: 5, g: 10, source: "estandar", role: "grasa" },
+  quesoUntar: { name: "Queso de untar", emoji: "🧀", unit: "g", kcal: 250, p: 6, c: 4, g: 24, source: "estandar", role: "grasa" },
+  nata35: { name: "Nata líquida 35%", emoji: "🥛", unit: "g", kcal: 340, p: 2, c: 3, g: 35, source: "estandar", role: "grasa" },
+  arrozIntegralCrudo: { name: "Arroz integral crudo", emoji: "🍚", unit: "g", kcal: 350, p: 8, c: 73, g: 2.5, source: "estandar", role: "hidrato" },
+  arrozCocido: { name: "Arroz blanco cocido", emoji: "🍚", unit: "g", kcal: 130, p: 2.4, c: 28, g: 0.3, source: "estandar", role: "hidrato" },
+  pastaCocida: { name: "Pasta cocida", emoji: "🍝", unit: "g", kcal: 130, p: 4.5, c: 25, g: 0.6, source: "estandar", role: "hidrato" },
+  panBlanco: { name: "Pan blanco", emoji: "🍞", unit: "g", kcal: 265, p: 9, c: 49, g: 3, source: "estandar", role: "hidrato" },
+  panMolde: { name: "Pan de molde", emoji: "🍞", unit: "g", kcal: 265, p: 8, c: 48, g: 4, source: "estandar", role: "hidrato" },
+  panCenteno: { name: "Pan de centeno", emoji: "🍞", unit: "g", kcal: 250, p: 8, c: 48, g: 1.5, source: "estandar", role: "hidrato" },
+  panPita: { name: "Pan de pita", emoji: "🫓", unit: "g", kcal: 275, p: 9, c: 55, g: 1.2, source: "estandar", role: "hidrato" },
+  wrapTrigo: { name: "Tortilla de trigo", emoji: "🫓", unit: "g", kcal: 300, p: 8, c: 50, g: 7, source: "estandar", role: "hidrato" },
+  patataCruda: { name: "Patata cruda", emoji: "🥔", unit: "g", kcal: 77, p: 2, c: 17, g: 0.1, source: "estandar", role: "hidrato" },
+  patataCocida: { name: "Patata cocida", emoji: "🥔", unit: "g", kcal: 85, p: 2, c: 19, g: 0.1, source: "estandar", role: "hidrato" },
+  quinoaCruda: { name: "Quinoa cruda", emoji: "🌾", unit: "g", kcal: 368, p: 14, c: 64, g: 6, source: "estandar", role: "hidrato" },
+  cuscusCrudo: { name: "Cuscús crudo", emoji: "🌾", unit: "g", kcal: 376, p: 13, c: 72, g: 0.6, source: "estandar", role: "hidrato" },
+  harinaTrigo: { name: "Harina de trigo", emoji: "🌾", unit: "g", kcal: 364, p: 10, c: 76, g: 1, source: "estandar", role: "hidrato" },
+  harinaAvena: { name: "Harina de avena", emoji: "🌾", unit: "g", kcal: 380, p: 13, c: 60, g: 7, source: "estandar", role: "hidrato" },
+  cornflakes: { name: "Cereales de maíz", emoji: "🥣", unit: "g", kcal: 380, p: 7, c: 84, g: 1, source: "estandar", role: "hidrato" },
+  maizDulce: { name: "Maíz dulce de lata", emoji: "🌽", unit: "g", kcal: 86, p: 3, c: 19, g: 1, source: "estandar", role: "hidrato" },
+  lentejasCrudas: { name: "Lentejas crudas", emoji: "🫘", unit: "g", kcal: 336, p: 24, c: 52, g: 1.5, source: "estandar", role: "hidrato" },
+  garbanzosCrudos: { name: "Garbanzos crudos", emoji: "🫘", unit: "g", kcal: 364, p: 19, c: 61, g: 6, source: "estandar", role: "hidrato" },
+  alubiasCocidas: { name: "Alubias cocidas", emoji: "🫘", unit: "g", kcal: 110, p: 7, c: 19, g: 0.5, source: "estandar", role: "hidrato" },
+  guisantes: { name: "Guisantes", emoji: "🟢", unit: "g", kcal: 81, p: 5, c: 14, g: 0.4, source: "estandar", role: "verdura" },
+  sojaTexturizada: { name: "Soja texturizada", emoji: "🫘", unit: "g", kcal: 345, p: 50, c: 30, g: 1.5, source: "estandar", role: "proteina" },
+  tofu: { name: "Tofu", emoji: "🧊", unit: "g", kcal: 76, p: 8, c: 1.9, g: 4.8, source: "estandar", role: "proteina" },
+  tempeh: { name: "Tempeh", emoji: "🧊", unit: "g", kcal: 193, p: 19, c: 9, g: 11, source: "estandar", role: "proteina" },
+  hummus: { name: "Hummus", emoji: "🥣", unit: "g", kcal: 170, p: 8, c: 14, g: 10, source: "estandar", role: "grasa" },
+  aceiteGirasol: { name: "Aceite de girasol", emoji: "🌻", unit: "g", kcal: 900, p: 0, c: 0, g: 100, source: "estandar", role: "grasa" },
+  mantequilla: { name: "Mantequilla", emoji: "🧈", unit: "g", kcal: 740, p: 0.8, c: 0.6, g: 82, source: "estandar", role: "grasa" },
+  margarina: { name: "Margarina", emoji: "🧈", unit: "g", kcal: 600, p: 0, c: 0.5, g: 67, source: "estandar", role: "grasa" },
+  avellanas: { name: "Avellanas", emoji: "🌰", unit: "g", kcal: 630, p: 15, c: 7, g: 61, source: "estandar", role: "grasa" },
+  anacardos: { name: "Anacardos", emoji: "🌰", unit: "g", kcal: 575, p: 18, c: 27, g: 44, source: "estandar", role: "grasa" },
+  pistachos: { name: "Pistachos", emoji: "🌰", unit: "g", kcal: 560, p: 20, c: 18, g: 45, source: "estandar", role: "grasa" },
+  cacahuetes: { name: "Cacahuetes", emoji: "🥜", unit: "g", kcal: 570, p: 26, c: 9, g: 48, source: "estandar", role: "grasa" },
+  chia: { name: "Semillas de chía", emoji: "🌱", unit: "g", kcal: 490, p: 17, c: 8, g: 31, source: "estandar", role: "grasa" },
+  lino: { name: "Semillas de lino", emoji: "🌱", unit: "g", kcal: 530, p: 18, c: 2, g: 42, source: "estandar", role: "grasa" },
+  chocolate85: { name: "Chocolate negro 85%", emoji: "🍫", unit: "g", kcal: 600, p: 10, c: 20, g: 50, source: "estandar", role: "grasa" },
+  cocoRallado: { name: "Coco rallado", emoji: "🥥", unit: "g", kcal: 660, p: 7, c: 7, g: 65, source: "estandar", role: "grasa" },
+  manzana: { name: "Manzana", emoji: "🍎", unit: "g", kcal: 52, p: 0.3, c: 12, g: 0.2, source: "estandar", role: "fruta" },
+  pera: { name: "Pera", emoji: "🍐", unit: "g", kcal: 57, p: 0.4, c: 13, g: 0.1, source: "estandar", role: "fruta" },
+  naranja: { name: "Naranja", emoji: "🍊", unit: "g", kcal: 47, p: 0.9, c: 9, g: 0.1, source: "estandar", role: "fruta" },
+  mandarina: { name: "Mandarina", emoji: "🍊", unit: "g", kcal: 53, p: 0.8, c: 12, g: 0.3, source: "estandar", role: "fruta" },
+  fresas: { name: "Fresas", emoji: "🍓", unit: "g", kcal: 32, p: 0.7, c: 6, g: 0.3, source: "estandar", role: "fruta" },
+  sandia: { name: "Sandía", emoji: "🍉", unit: "g", kcal: 30, p: 0.6, c: 7, g: 0.2, source: "estandar", role: "fruta" },
+  melon: { name: "Melón", emoji: "🍈", unit: "g", kcal: 34, p: 0.8, c: 8, g: 0.2, source: "estandar", role: "fruta" },
+  uvas: { name: "Uvas", emoji: "🍇", unit: "g", kcal: 69, p: 0.7, c: 16, g: 0.2, source: "estandar", role: "fruta" },
+  kiwi: { name: "Kiwi", emoji: "🥝", unit: "g", kcal: 61, p: 1.1, c: 12, g: 0.5, source: "estandar", role: "fruta" },
+  pina: { name: "Piña", emoji: "🍍", unit: "g", kcal: 50, p: 0.5, c: 12, g: 0.1, source: "estandar", role: "fruta" },
+  melocoton: { name: "Melocotón", emoji: "🍑", unit: "g", kcal: 39, p: 0.9, c: 8, g: 0.3, source: "estandar", role: "fruta" },
+  ciruela: { name: "Ciruela", emoji: "🍑", unit: "g", kcal: 46, p: 0.7, c: 10, g: 0.3, source: "estandar", role: "fruta" },
+  cerezas: { name: "Cerezas", emoji: "🍒", unit: "g", kcal: 63, p: 1, c: 14, g: 0.2, source: "estandar", role: "fruta" },
+  arandanos: { name: "Arándanos", emoji: "🫐", unit: "g", kcal: 57, p: 0.7, c: 12, g: 0.3, source: "estandar", role: "fruta" },
+  frambuesas: { name: "Frambuesas", emoji: "🍓", unit: "g", kcal: 52, p: 1.2, c: 8, g: 0.7, source: "estandar", role: "fruta" },
+  mango: { name: "Mango", emoji: "🥭", unit: "g", kcal: 60, p: 0.8, c: 14, g: 0.4, source: "estandar", role: "fruta" },
+  granada: { name: "Granada", emoji: "🍎", unit: "g", kcal: 83, p: 1.7, c: 17, g: 1.2, source: "estandar", role: "fruta" },
+  higos: { name: "Higos", emoji: "🍈", unit: "g", kcal: 74, p: 0.8, c: 16, g: 0.3, source: "estandar", role: "fruta" },
+  datiles: { name: "Dátiles", emoji: "🌴", unit: "g", kcal: 280, p: 2, c: 70, g: 0.4, source: "estandar", role: "fruta" },
+  pasas: { name: "Pasas", emoji: "🍇", unit: "g", kcal: 300, p: 3, c: 72, g: 0.5, source: "estandar", role: "fruta" },
+  orejones: { name: "Orejones", emoji: "🍑", unit: "g", kcal: 240, p: 3.4, c: 53, g: 0.5, source: "estandar", role: "fruta" },
+  brocoli: { name: "Brócoli", emoji: "🥦", unit: "g", kcal: 34, p: 2.8, c: 4, g: 0.4, source: "estandar", role: "verdura" },
+  calabacin: { name: "Calabacín", emoji: "🥒", unit: "g", kcal: 17, p: 1.2, c: 2, g: 0.3, source: "estandar", role: "verdura" },
+  berenjena: { name: "Berenjena", emoji: "🍆", unit: "g", kcal: 25, p: 1, c: 5, g: 0.2, source: "estandar", role: "verdura" },
+  pimiento: { name: "Pimiento", emoji: "🫑", unit: "g", kcal: 26, p: 1, c: 5, g: 0.3, source: "estandar", role: "verdura" },
+  tomate: { name: "Tomate", emoji: "🍅", unit: "g", kcal: 18, p: 0.9, c: 3.5, g: 0.2, source: "estandar", role: "verdura" },
+  lechuga: { name: "Lechuga", emoji: "🥬", unit: "g", kcal: 15, p: 1.4, c: 1.5, g: 0.2, source: "estandar", role: "verdura" },
+  espinacas: { name: "Espinacas", emoji: "🥬", unit: "g", kcal: 23, p: 2.9, c: 1.4, g: 0.4, source: "estandar", role: "verdura" },
+  rucula: { name: "Rúcula", emoji: "🥬", unit: "g", kcal: 25, p: 2.6, c: 2, g: 0.7, source: "estandar", role: "verdura" },
+  canonigos: { name: "Canónigos", emoji: "🥬", unit: "g", kcal: 21, p: 2, c: 2, g: 0.4, source: "estandar", role: "verdura" },
+  judiasVerdes: { name: "Judías verdes", emoji: "🫛", unit: "g", kcal: 31, p: 1.8, c: 5, g: 0.1, source: "estandar", role: "verdura" },
+  zanahoria: { name: "Zanahoria", emoji: "🥕", unit: "g", kcal: 41, p: 0.9, c: 9, g: 0.2, source: "estandar", role: "verdura" },
+  cebolla: { name: "Cebolla", emoji: "🧅", unit: "g", kcal: 40, p: 1.1, c: 8, g: 0.1, source: "estandar", role: "verdura" },
+  champinon: { name: "Champiñones", emoji: "🍄", unit: "g", kcal: 22, p: 3.1, c: 1, g: 0.3, source: "estandar", role: "verdura" },
+  setas: { name: "Setas", emoji: "🍄", unit: "g", kcal: 22, p: 2.5, c: 2, g: 0.3, source: "estandar", role: "verdura" },
+  coliflor: { name: "Coliflor", emoji: "🥦", unit: "g", kcal: 25, p: 1.9, c: 3, g: 0.3, source: "estandar", role: "verdura" },
+  esparragos: { name: "Espárragos", emoji: "🫛", unit: "g", kcal: 20, p: 2.2, c: 2, g: 0.1, source: "estandar", role: "verdura" },
+  pepino: { name: "Pepino", emoji: "🥒", unit: "g", kcal: 15, p: 0.7, c: 2, g: 0.1, source: "estandar", role: "verdura" },
+  alcachofa: { name: "Alcachofa", emoji: "🌿", unit: "g", kcal: 47, p: 3.3, c: 5, g: 0.2, source: "estandar", role: "verdura" },
+  puerro: { name: "Puerro", emoji: "🧅", unit: "g", kcal: 61, p: 1.5, c: 12, g: 0.3, source: "estandar", role: "verdura" },
+  calabaza: { name: "Calabaza", emoji: "🎃", unit: "g", kcal: 26, p: 1, c: 5, g: 0.1, source: "estandar", role: "verdura" },
+  repollo: { name: "Repollo", emoji: "🥬", unit: "g", kcal: 25, p: 1.3, c: 4, g: 0.1, source: "estandar", role: "verdura" },
+  menestra: { name: "Menestra congelada", emoji: "🥦", unit: "g", kcal: 35, p: 2, c: 5, g: 0.3, source: "estandar", role: "verdura" },
+  gazpacho: { name: "Gazpacho", emoji: "🍅", unit: "g", kcal: 40, p: 0.8, c: 4, g: 2.5, source: "estandar", role: "verdura" },
+  proteinaWhey: { name: "Proteína whey en polvo", emoji: "🥤", unit: "g", kcal: 380, p: 78, c: 8, g: 5, source: "estandar", role: "proteina" },
+  gelatinaSinAzucar: { name: "Gelatina sin azúcar", emoji: "🍮", unit: "g", kcal: 10, p: 2, c: 0, g: 0, source: "estandar", role: "verdura" },
+  konjac: { name: "Fideos de konjac", emoji: "🍜", unit: "g", kcal: 10, p: 0.1, c: 3, g: 0, source: "estandar", role: "verdura" },
+  palomitasMaiz: { name: "Maíz para palomitas", emoji: "🍿", unit: "g", kcal: 387, p: 12, c: 78, g: 4, source: "estandar", role: "hidrato" },
+  caldoVerduras: { name: "Caldo de verduras", emoji: "🍲", unit: "g", kcal: 10, p: 0.5, c: 1, g: 0.2, source: "estandar", role: "verdura" },
+  miel: { name: "Miel", emoji: "🍯", unit: "g", kcal: 304, p: 0.3, c: 82, g: 0, source: "estandar", role: "hidrato" },
+  azucar: { name: "Azúcar", emoji: "🍬", unit: "g", kcal: 400, p: 0, c: 100, g: 0, source: "estandar", role: "hidrato" },
+  cacaoDesgrasado: { name: "Cacao en polvo desgrasado", emoji: "🍫", unit: "g", kcal: 350, p: 20, c: 15, g: 10, source: "estandar", role: "proteina" },
+  tomateFrito: { name: "Tomate frito", emoji: "🥫", unit: "g", kcal: 85, p: 1.5, c: 9, g: 4.5, source: "estandar", role: "verdura" },
+  salsaSoja: { name: "Salsa de soja", emoji: "🥢", unit: "g", kcal: 60, p: 8, c: 5, g: 0, source: "estandar", role: "verdura" },
+  mostaza: { name: "Mostaza", emoji: "🌭", unit: "g", kcal: 65, p: 4, c: 5, g: 3, source: "estandar", role: "grasa" },
+  ketchup: { name: "Kétchup", emoji: "🍅", unit: "g", kcal: 100, p: 1, c: 24, g: 0.2, source: "estandar", role: "hidrato" },
+  mayonesa: { name: "Mayonesa", emoji: "🥚", unit: "g", kcal: 680, p: 1, c: 2, g: 75, source: "estandar", role: "grasa" },
+  mayonesaLight: { name: "Mayonesa light", emoji: "🥚", unit: "g", kcal: 300, p: 1, c: 8, g: 29, source: "estandar", role: "grasa" },
+};
+
 const ALT_FOODS = {
   // --- Proteína ---
   polloMuslo:   { name: "Pollo (muslo sin piel)",     emoji: "🍗", unit: "g",  kcal: 163, p: 20,   c: 0,   g: 9,    source: "estandar", role: "proteina" },
@@ -3272,7 +3437,9 @@ async function exportarPlan() {
    línea sustituida apunta a un alimento de `ALT_FOODS`, y `planEntry` tiene que
    poder resolverlo. Si esto volviera a devolver solo `PLAN_FOODS`, las líneas
    sustituidas desaparecerían del plan sin avisar. */
-const catalogoPlan = () => ({ ...dietFoods(), ...ALT_FOODS });
+/* ALIMENTOS_BASE va PRIMERO para que el plan y las alternativas escritas a
+   mano puedan pisar un genérico con el mismo id si alguna vez hiciera falta. */
+const catalogoPlan = () => ({ ...ALIMENTOS_BASE, ...ALT_FOODS, ...dietFoods() });
 
 function mergePlanFoods(overrides) {
   if (!overrides || !Object.keys(overrides).length) return catalogoPlan();
@@ -8480,9 +8647,63 @@ function BarcodeScanner({ onDetect, onCancel }) {
    de cantidad. Reutilizarlo entero sale gratis y trae el buscador de Open Food
    Facts, el escáner y los recientes, que es justo lo que hace falta para un
    alimento que no está en ningún plan. */
+/* Un alimento del catálogo (que viene como {kcal, p, c, g}) con la forma que
+   espera el selector y el resto del diario ({kcal100, protein100, ...}). */
+function catalogoAEntrada(id, f) {
+  return {
+    id: `base-${id}`,
+    source: f.source || "estandar",
+    name: f.name,
+    brand: "",
+    emoji: f.emoji,
+    kcal100: f.kcal,
+    protein100: f.p,
+    carbs100: f.c,
+    fat100: f.g,
+    /* Se guarda para que la calculadora sepa el rol sin volver al catálogo. */
+    role: f.role,
+  };
+}
+
+/* Busca en el catálogo local por nombre, sin tildes y sin distinguir
+   mayúsculas: "brocoli" tiene que encontrar "Brócoli". */
+function buscarEnCatalogo(q) {
+  const limpia = (t) =>
+    String(t || "")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+  const query = limpia(q);
+  if (query.length < 2) return [];
+  const cat = catalogoPlan();
+  const hits = [];
+  for (const [id, f] of Object.entries(cat)) {
+    const nombre = limpia(f.name);
+    if (!nombre.includes(query)) continue;
+    /* Los que EMPIEZAN por lo buscado van antes: con "pan" interesa más el
+       pan que el panga. */
+    hits.push({ empieza: nombre.startsWith(query) ? 0 : 1, entrada: catalogoAEntrada(id, f) });
+  }
+  /* Un plan importado puede traer un alimento que ya está en la tabla base
+     con el mismo nombre, y ver dos filas idénticas no ayuda a nadie: se deja
+     la primera, que por el orden de `catalogoPlan` es la del plan. */
+  const vistos = new Set();
+  return hits
+    .sort((a, b) => a.empieza - b.empieza || a.entrada.name.localeCompare(b.entrada.name))
+    .filter((h) => {
+      const clave = limpia(h.entrada.name);
+      if (vistos.has(clave)) return false;
+      vistos.add(clave);
+      return true;
+    })
+    .slice(0, 12)
+    .map((h) => h.entrada);
+}
+
 function FoodPickerSheet({ meal, recentFoods, onAdd, onSaveRecent, onClose, onPickFood }) {
   const [q, setQ] = useState("");
   const [results, setResults] = useState([]);
+  const [locales, setLocales] = useState([]); // del catálogo de la app
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null); // "offline" | "error" | null
   const [selectedFood, setSelectedFood] = useState(null);
@@ -8493,10 +8714,16 @@ function FoodPickerSheet({ meal, recentFoods, onAdd, onSaveRecent, onClose, onPi
     const query = q.trim();
     if (!query) {
       setResults([]);
+      setLocales([]);
       setError(null);
       setLoading(false);
       return;
     }
+    /* El catálogo local responde en el mismo render, sin esperar al debounce
+       ni a la red: es lo que hace que escribir "brócoli" enseñe algo al
+       instante en vez de los 450 ms + viaje a Open Food Facts, que además
+       para un genérico no devuelve nada aprovechable. */
+    setLocales(looksLikeBarcode(query) ? [] : buscarEnCatalogo(query));
     setLoading(true);
     setError(null);
     const t = setTimeout(async () => {
@@ -8689,23 +8916,49 @@ function FoodPickerSheet({ meal, recentFoods, onAdd, onSaveRecent, onClose, onPi
                 </>
               )}
 
+              {/* Primero el catálogo de la app: sale al instante y es donde
+                  están los genéricos (brócoli, clara de huevo, garbanzos
+                  cocidos) que en Open Food Facts no existen de forma usable,
+                  porque allí lo que hay son productos de marca. */}
+              {q.trim() && locales.length > 0 && (
+                <>
+                  <Label style={{ marginBottom: 6 }}>En la app</Label>
+                  {locales.map((f) => (
+                    <FoodResultRow key={f.id} food={f} onClick={() => handlePick(f)} />
+                  ))}
+                  <Label style={{ margin: "14px 0 6px" }}>Productos con marca</Label>
+                </>
+              )}
+
               {q.trim() && loading && (
                 <div style={{ color: C.muted, fontSize: 13, textAlign: "center", padding: "20px 0" }}>Buscando…</div>
               )}
+              {/* Sin conexión o con la búsqueda caída, lo de la app SIGUE
+                  estando: es local. Por eso el aviso cambia según haya salido
+                  algo o no; decir "sin resultados" con diez alimentos en
+                  pantalla sería absurdo. */}
               {q.trim() && !loading && error === "offline" && (
                 <div style={{ color: C.muted, fontSize: 13, lineHeight: 1.6, padding: "12px 0" }}>
-                  Sin conexión: no se puede buscar en Open Food Facts ahora mismo. Prueba con un alimento reciente
-                  (abajo, si borras la búsqueda) o crea uno propio.
+                  {locales.length
+                    ? "Sin conexión: solo se ve lo que hay en la app."
+                    : "Sin conexión: no se puede buscar en Open Food Facts ahora mismo. Prueba con un alimento reciente (abajo, si borras la búsqueda) o crea uno propio."}
                 </div>
               )}
               {q.trim() && !loading && error === "error" && (
                 <div style={{ color: C.muted, fontSize: 13, lineHeight: 1.6, padding: "12px 0" }}>
-                  No se pudo completar la búsqueda. Inténtalo de nuevo en unos segundos.
+                  {locales.length
+                    ? "No se pudo buscar entre los productos con marca."
+                    : "No se pudo completar la búsqueda. Inténtalo de nuevo en unos segundos."}
                 </div>
               )}
-              {q.trim() && !loading && !error && results.length === 0 && (
+              {q.trim() && !loading && !error && results.length === 0 && locales.length === 0 && (
                 <div style={{ color: C.muted, fontSize: 13, textAlign: "center", padding: "20px 0" }}>
                   Sin resultados para "{q}"
+                </div>
+              )}
+              {q.trim() && !loading && !error && results.length === 0 && locales.length > 0 && (
+                <div style={{ color: C.dim, fontSize: 12.5, padding: "4px 0 14px" }}>
+                  Ningún producto con marca para "{q}".
                 </div>
               )}
               {q.trim() &&
