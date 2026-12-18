@@ -8284,6 +8284,42 @@ function MealSplitCard({ targets, isTrainingToday, mealCount, onSetMealCount }) 
   );
 }
 
+/* Cabecera plegable de la calculadora. Cerrada enseña el objetivo de HOY, que
+   es el único número de todo ese bloque que se consulta a diario; el resto
+   (basal, gasto total, el día que no toca, el aviso del mínimo seguro) solo
+   importa cuando se revisan los datos. */
+function CalcToggle({ abierta, hayPerfil, targets, isTrainingToday, onToggle }) {
+  const hoy = hayPerfil && targets ? (isTrainingToday ? targets.training : targets.rest) : null;
+  return (
+    <button
+      onClick={onToggle}
+      aria-expanded={abierta}
+      style={{
+        width: "100%", textAlign: "left", background: C.panel,
+        border: `1px solid ${C.line}`, borderRadius: 16, padding: "14px 16px",
+        marginBottom: 16, cursor: "pointer", fontFamily: FONT, display: "block",
+      }}
+    >
+      <div className="flex items-center justify-between" style={{ gap: 10 }}>
+        <div style={{ minWidth: 0 }}>
+          <Label>{hoy ? `Objetivo de hoy \u00b7 ${isTrainingToday ? "entreno" : "descanso"}` : "Calculadora de calor\u00edas"}</Label>
+          <div style={{ color: C.chalk, fontSize: 15, fontWeight: 700, marginTop: 4,
+            fontVariantNumeric: "tabular-nums" }}>
+            {hoy
+              ? <>{hoy.calories} <span style={{ fontSize: 12, fontWeight: 600, color: C.muted }}>kcal</span>
+                  <span style={{ fontSize: 12.5, fontWeight: 600, color: C.muted, marginLeft: 8 }}>
+                    {hoy.protein}P {hoy.carbs}C {hoy.fat}G
+                  </span></>
+              : <span style={{ fontSize: 13.5, fontWeight: 600, color: C.muted }}>Sin rellenar</span>}
+          </div>
+        </div>
+        <span aria-hidden="true" style={{ color: C.dim, fontSize: 17, flexShrink: 0,
+          transform: abierta ? "rotate(90deg)" : "none", transition: "transform .15s" }}>›</span>
+      </div>
+    </button>
+  );
+}
+
 /* --- REGISTRO DE COMIDAS --------------------------------------------------- */
 function FoodResultRow({ food, onClick }) {
   return (
@@ -11244,6 +11280,12 @@ function DietaView({
   onRemoveSupp,
 }) {
   const [editing, setEditing] = useState(false);
+  /* La calculadora se consulta de uvas a peras: se rellena una vez y se mira
+     cuando cambia el peso. Lo que se usa a diario es el registro de comidas,
+     que antes quedaba debajo de media pantalla de números fijos. Por eso va
+     plegada, con el objetivo de hoy a la vista en la propia cabecera: cerrarla
+     no puede costarte el único dato que miras. */
+  const [calcAbierta, setCalcAbierta] = useState(false);
   const { profile, weights, adjustment, mealCount } = nutrition;
   const targets = profile ? computeNutritionTargets(profile, adjustment) : null;
   const isTrainingToday = !!dayIdFor(todayISO(), schedule);
@@ -11256,6 +11298,16 @@ function DietaView({
         Calorías y peso
       </h1>
 
+      <CalcToggle
+        abierta={calcAbierta || !profile || editing}
+        hayPerfil={!!profile}
+        targets={targets}
+        isTrainingToday={isTrainingToday}
+        onToggle={() => setCalcAbierta((v) => !v)}
+      />
+
+      {(calcAbierta || !profile || editing) && (
+      <>
       {!profile || editing ? (
         <Panel style={{ padding: 18, marginBottom: 16 }}>
           <Label style={{ marginBottom: 12 }}>{profile ? "Editar datos" : "Tus datos"}</Label>
@@ -11302,6 +11354,8 @@ function DietaView({
           <NutritionResultCard targets={targets} isTrainingToday={isTrainingToday} />
           <SafetyLimitNotice targets={targets} />
         </>
+      )}
+      </>
       )}
 
       <Label style={{ marginBottom: 12 }}>Registro de comidas</Label>

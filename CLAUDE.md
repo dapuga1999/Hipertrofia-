@@ -567,6 +567,24 @@ línea para no estorbar al plan de comidas, que es lo principal de la pestaña.
   6 días, la racha aguanta al desmarcar hoy, la poda deja 5 días de 6 al
   meter uno de hace 500, y 0 casillas mirando otro día.
 
+## La calculadora va plegada (18/12/2026)
+
+El perfil, el basal/gasto, las dos tarjetas de objetivo y el aviso del mínimo
+seguro ocupaban media pantalla por encima del registro de comidas, que es lo
+que se usa a diario. Van dentro de `CalcToggle`, **cerrado por defecto**.
+
+- **Cerrado enseña el objetivo de HOY** (kcal y macros del día que toca, por
+  `isTrainingToday`). Es el único número de ese bloque que se consulta a
+  diario: plegarlo no puede costar el dato que se mira.
+- **Se abre solo si no hay perfil o se está editando**
+  (`calcAbierta || !profile || editing`). Sin eso, un perfil nuevo no
+  encontraría dónde meter sus datos: el formulario vive dentro del plegado.
+- No se persiste el estado a propósito: se pidió para que estuviera escondido,
+  así que cada entrada arranca plegada.
+- **Ojo con los escapes en JSX**: la flecha se escribió `\u203a` como texto de
+  un elemento y salió cruda en pantalla. Dentro de una cadena JS (`"…\u00ed…"`)
+  sí se interpreta; como hijo de un elemento, no. Usa el carácter.
+
 ## Recetario (18/12/2026) — RECETAS / ajustarReceta
 
 "Que hubiera un apartado de recetas y le recomendaras recetas muy similares a
