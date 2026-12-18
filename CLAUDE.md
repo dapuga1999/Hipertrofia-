@@ -567,6 +567,62 @@ línea para no estorbar al plan de comidas, que es lo principal de la pestaña.
   6 días, la racha aguanta al desmarcar hoy, la poda deja 5 días de 6 al
   meter uno de hace 500, y 0 casillas mirando otro día.
 
+## Recetario (18/12/2026) — RECETAS / ajustarReceta
+
+"Que hubiera un apartado de recetas y le recomendaras recetas muy similares a
+todas sus comidas del día entero y que cumplan su valor nutricional". La clave
+está en lo segundo: **el recetario NO es una lista de platos con cantidades
+fijas**. Cada receta se recalcula para los macros de TU comida, así que la misma
+"Pasta con pollo" sale con 115 g de pollo en tu cena y con otra cosa en la de
+quien tenga otro plan. Por eso vale para cualquier dieta importada sin tocar
+nada.
+
+- `RECETAS` son 18 platos. Cada ingrediente apunta a una **clave del catálogo**
+  (`catalogoPlan()` = `ALIMENTOS_BASE` + `ALT_FOODS` + `dietFoods()`), nunca a
+  macros escritos a mano: si algún día se corrige un alimento, se corrigen
+  todas las recetas que lo usan. Si una clave no existe, `ajustarReceta`
+  devuelve `null` y esa receta no se ofrece, en vez de calcular con ceros.
+- **`ajusta` marca qué ingrediente persigue qué macro** (`"p"`, `"c"`, `"g"`).
+  Los que no lo llevan son fijos: la verdura, el tomate, la cebolla. Cambiarlos
+  no arregla ningún macro y sí estropea el plato.
+- **Se resuelve por iteración, no con una regla de tres.** Escalar la receta
+  entera mantendría el reparto de la receta original, y lo que hace falta es lo
+  contrario: respetar el reparto de TU comida. Ajustar la proteína mueve los
+  hidratos que aporta ese alimento y al revés, así que se dan 6 vueltas; con
+  ingredientes que dominan claramente un macro converge en tres o cuatro.
+- **Tope de escalado: entre un tercio y el triple de la receta original.** Sin
+  él, una merienda pequeña dejaba el plato en 15 g de avena y un día de volumen
+  lo ponía en 300 g; fuera de ese rango ya no es ese plato. Cuando el tope
+  muerde, la receta simplemente no cuadra y se dice (ver insignia).
+- **Se redondea al final y los macros se recalculan CON lo redondeado**, como
+  en `equivalenciasPara`: si no, los números de la ficha no cuadrarían con lo
+  que pesas de verdad. Paso de 5 g, 1 g por debajo de 50, y unidades enteras
+  para lo que va por unidad (`unidades: true`).
+- **La insignia "cuadra" exige calorías Y macros**, no solo calorías. Con el
+  filtro solo en kcal, un batido con +10 g de hidratos se presentaba como
+  perfecto: el exceso de hidratos se compensaba con menos grasa, las calorías
+  salían y el reparto quedaba descuadrado sin que se viera. Umbrales:
+  `MARGEN_KCAL` (±50, el mismo del botón ⇄) y `MARGEN_MACRO_G` (±5 g, lo que
+  cabe en el redondeo sin significar nada). Cuando no cuadra se enseña el
+  desvío que más se pasa: "+80" si son las calorías, "+10C" si es un macro.
+- `recetasPara(meal, objetivo, cat)` **filtra por el nombre de la comida**
+  (`comidas: ["Comida","Cena"]`), porque un salmón al horno no es un desayuno
+  por mucho que los macros cuadren. Ordena por `err`, que pondera la proteína
+  más que el resto: es el macro que no se puede fallar.
+- El objetivo de cada comida sale de `planEntries`, o sea del plan SIN las
+  sustituciones del día, igual que `planTotalsBase`: si saliera del plan con
+  sustituciones aplicadas, el objetivo se movería con ellas.
+- Entrada: botón "🍳 Recetas" en cada `MealCard`, **solo si esa comida tiene
+  líneas de plan** (sin plan no hay macros que cuadrar) y **no en modo consulta**
+  (`soloLectura`), igual que las casillas y los suplementos.
+- Verificado en navegador, claro y oscuro: las cuatro comidas del día del
+  usuario dan platos que cuadran (comida 557→556 kcal con 50P 61C 12G exactos),
+  y los que no cuadran lo dicen — en la merienda, "+10C" al batido y "+5G" a
+  las tostadas. En modo consulta: 0 botones.
+- **Pendiente si se quiere más adelante**: registrar la receta elegida en el
+  diario de un toque (hoy se lee y se cocina, pero marcar sigue siendo por las
+  líneas del plan).
+
 ## Registro de comidas y Open Food Facts
 
 - Búsqueda de alimentos vía `searchOffFoods`/`lookupOffBarcode`, que llaman a

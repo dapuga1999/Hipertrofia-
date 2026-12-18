@@ -9859,6 +9859,459 @@ function SupplementsCard({ supps, fecha, onToggle, onAdd, onRemove, soloLectura 
   );
 }
 
+/* ── Recetario ──────────────────────────────────────────────────────────
+   La gracia no es la lista de platos: es que cada receta se AJUSTA a los
+   macros de tu comida. Los ingredientes marcados `ajusta` se reescalan hasta
+   cuadrar con lo que te toca comer, y los fijos (la verdura, las especias)
+   se quedan donde están porque cambiarlos no arregla ningún macro y sí
+   estropea el plato.
+
+   Cada ingrediente apunta a una clave del catálogo, así que los macros salen
+   de la misma tabla que usa el resto de la app: si se corrige un alimento,
+   se corrigen todas las recetas que lo usan. */
+const RECETAS = [
+  { id: "pollo-arroz", nombre: "Pollo al horno con arroz y verduras", emoji: "🍗",
+    comidas: ["Comida", "Cena"], minutos: 35,
+    ing: [
+      { food: "pollo", ajusta: "p", qty: 160 },
+      { food: "arroz", ajusta: "c", qty: 70 },
+      { food: "aceite", ajusta: "g", qty: 10 },
+      { food: "verduras", qty: 200 },
+    ],
+    pasos: ["Horno a 200°. Salpimienta el pollo y hazlo 20-25 min con las verduras alrededor.",
+            "Mientras, el arroz en agua hirviendo con sal, 15 min.",
+            "El aceite se añade al final, en crudo, para que cuente lo que pone."] },
+
+  { id: "merluza-patata", nombre: "Merluza al horno con patata", emoji: "🐟",
+    comidas: ["Comida", "Cena"], minutos: 30,
+    ing: [
+      { food: "merluza", ajusta: "p", qty: 200 },
+      { food: "patata", ajusta: "c", qty: 220 },
+      { food: "aceite", ajusta: "g", qty: 10 },
+      { food: "verduras", qty: 150 },
+    ],
+    pasos: ["Patata en rodajas finas, 15 min al horno a 200° antes de meter el pescado.",
+            "Añade la merluza encima y 12 min más.",
+            "Ajo, perejil y el aceite en crudo al sacarlo."] },
+
+  { id: "ternera-boniato", nombre: "Ternera salteada con boniato", emoji: "🥩",
+    comidas: ["Comida", "Cena"], minutos: 25,
+    ing: [
+      { food: "ternera", ajusta: "p", qty: 150 },
+      { food: "boniato", ajusta: "c", qty: 200 },
+      { food: "aceite", ajusta: "g", qty: 8 },
+      { food: "pimiento", qty: 120 },
+      { food: "cebolla", qty: 60 },
+    ],
+    pasos: ["Boniato en dados al horno, 25 min a 200°.",
+            "Saltea la ternera a fuego fuerte con el pimiento y la cebolla, 6-8 min.",
+            "Junta todo fuera del fuego."] },
+
+  { id: "lentejas", nombre: "Lentejas con verduras", emoji: "🫘",
+    comidas: ["Comida"], minutos: 40,
+    ing: [
+      { food: "lentejasCoc", ajusta: "c", qty: 250 },
+      { food: "pavoPechuga", ajusta: "p", qty: 90 },
+      { food: "aceite", ajusta: "g", qty: 10 },
+      { food: "zanahoria", qty: 80 },
+      { food: "cebolla", qty: 60 },
+    ],
+    pasos: ["Sofríe cebolla y zanahoria con parte del aceite.",
+            "Añade las lentejas ya cocidas y el pavo en dados, cubre con caldo y 15 min.",
+            "Pimentón al final, fuera del fuego, para que no amargue."] },
+
+  { id: "salmon-quinoa", nombre: "Salmón con quinoa", emoji: "🐟",
+    comidas: ["Comida", "Cena"], minutos: 25,
+    ing: [
+      { food: "salmon", ajusta: "p", qty: 140 },
+      { food: "quinoa", ajusta: "c", qty: 60 },
+      { food: "espinacas", qty: 120 },
+    ],
+    pasos: ["Quinoa 15 min en el doble de agua.",
+            "Salmón a la plancha 3-4 min por lado, piel abajo primero.",
+            "Espinacas salteadas 2 min. Aquí no suele hacer falta aceite: el salmón ya trae la grasa."] },
+
+  { id: "tortilla-patata", nombre: "Tortilla de patata al microondas", emoji: "🍳",
+    comidas: ["Cena", "Comida"], minutos: 15,
+    ing: [
+      { food: "huevo", ajusta: "p", qty: 3, unidades: true },
+      { food: "patata", ajusta: "c", qty: 180 },
+      { food: "aceite", ajusta: "g", qty: 8 },
+      { food: "cebolla", qty: 50 },
+    ],
+    pasos: ["Patata y cebolla en rodajas, 8 min al microondas tapadas.",
+            "Mezcla con el huevo batido y el aceite, y 3-4 min más a media potencia.",
+            "Déjala reposar un par de minutos antes de desmoldar."] },
+
+  { id: "pechuga-pasta", nombre: "Pasta con pollo y tomate", emoji: "🍝",
+    comidas: ["Comida", "Cena"], minutos: 20,
+    ing: [
+      { food: "pollo", ajusta: "p", qty: 150 },
+      { food: "pasta", ajusta: "c", qty: 70 },
+      { food: "aceite", ajusta: "g", qty: 10 },
+      { food: "tomate", qty: 150 },
+      { food: "cebolla", qty: 50 },
+    ],
+    pasos: ["Pasta al dente, el tiempo que diga el paquete menos un minuto.",
+            "Pollo en tiras a fuego fuerte, luego cebolla y tomate 10 min.",
+            "Junta con un poco del agua de la pasta para que ligue."] },
+
+  { id: "revuelto-gambas", nombre: "Revuelto de gambas y espárragos", emoji: "🦐",
+    comidas: ["Cena"], minutos: 15,
+    ing: [
+      { food: "claras", ajusta: "p", qty: 200 },
+      { food: "gambas", qty: 100 },
+      { food: "panIntegral", ajusta: "c", qty: 60 },
+      { food: "aceite", ajusta: "g", qty: 8 },
+      { food: "esparragos", qty: 150 },
+    ],
+    pasos: ["Saltea los espárragos troceados 4 min.",
+            "Añade las gambas, 2 min, y después las claras a fuego bajo removiendo.",
+            "Fuera del fuego cuando aún esté cremoso. Con el pan tostado."] },
+
+  { id: "atun-garbanzos", nombre: "Ensalada de garbanzos y atún", emoji: "🥗",
+    comidas: ["Comida", "Cena"], minutos: 10,
+    ing: [
+      { food: "garbanzosCoc", ajusta: "c", qty: 200 },
+      { food: "atunNatural", ajusta: "p", qty: 120 },
+      { food: "aceite", ajusta: "g", qty: 10 },
+      { food: "tomate", qty: 120 },
+      { food: "cebolla", qty: 40 },
+    ],
+    pasos: ["Todo en frío, mezclado.",
+            "Vinagre o limón, orégano, y el aceite medido al final.",
+            "Gana si la dejas 20 min en la nevera antes."] },
+
+  { id: "pavo-wrap", nombre: "Wrap de pavo", emoji: "🌯",
+    comidas: ["Comida", "Cena", "Almuerzo"], minutos: 10,
+    ing: [
+      { food: "pavoPechuga", ajusta: "p", qty: 130 },
+      { food: "wrapTrigo", ajusta: "c", qty: 60 },
+      { food: "aguacate", ajusta: "g", qty: 50 },
+      { food: "lechuga", qty: 60 },
+      { food: "tomate", qty: 80 },
+    ],
+    pasos: ["Pavo a la plancha en tiras.",
+            "Calienta el wrap 30 segundos por lado en la sartén seca.",
+            "Monta y enrolla apretando."] },
+
+  { id: "avena-proteica", nombre: "Avena con yogur y fruta", emoji: "🥣",
+    comidas: ["Desayuno", "Merienda"], minutos: 5,
+    ing: [
+      { food: "avena", ajusta: "c", qty: 60 },
+      { food: "yogurProte", ajusta: "p", qty: 150 },
+      { food: "cacahuete", ajusta: "g", qty: 15 },
+      { food: "fruta", qty: 120 },
+    ],
+    pasos: ["Mezcla la avena con el yogur y deja reposar 5 minutos.",
+            "La fruta troceada y la crema de cacahuete por encima.",
+            "De la noche anterior queda mejor: la avena se hidrata."] },
+
+  { id: "tostadas-huevo", nombre: "Tostadas con huevo y aguacate", emoji: "🥑",
+    comidas: ["Desayuno"], minutos: 10,
+    ing: [
+      { food: "huevo", ajusta: "p", qty: 2, unidades: true },
+      { food: "panIntegral", ajusta: "c", qty: 80 },
+      { food: "aguacate", ajusta: "g", qty: 60 },
+      { food: "tomate", qty: 60 },
+    ],
+    pasos: ["Tuesta el pan.",
+            "Huevos a la plancha o revueltos, sin aceite si la sartén es buena.",
+            "Aguacate aplastado con sal y el tomate rallado por debajo."] },
+
+  { id: "requeson-tostada", nombre: "Tostadas con requesón y pavo", emoji: "🧀",
+    comidas: ["Desayuno", "Merienda", "Almuerzo"], minutos: 5,
+    ing: [
+      { food: "requeson", ajusta: "p", qty: 150 },
+      { food: "panIntegral", ajusta: "c", qty: 70 },
+      { food: "nueces", ajusta: "g", qty: 12 },
+      { food: "fiambrePavo", qty: 40 },
+    ],
+    pasos: ["Pan tostado, requesón encima y el pavo por capas.",
+            "Las nueces troceadas y un poco de pimienta.",
+            "Si lo quieres dulce, cambia el pavo por fruta."] },
+
+  { id: "batido-recu", nombre: "Batido de recuperación", emoji: "🥤",
+    comidas: ["Merienda", "Almuerzo", "Desayuno"], minutos: 3,
+    ing: [
+      { food: "proteinaPolvo", ajusta: "p", qty: 30 },
+      { food: "avena", ajusta: "c", qty: 50 },
+      { food: "cacahuete", ajusta: "g", qty: 12 },
+      { food: "fruta", qty: 120 },
+    ],
+    pasos: ["Todo a la batidora con agua o leche desnatada.",
+            "Si lo quieres más espeso, menos líquido y un par de hielos.",
+            "La avena cruda se bate bien; no hace falta cocerla."] },
+
+  { id: "skyr-frutos", nombre: "Skyr con frutos rojos y nueces", emoji: "🫐",
+    comidas: ["Merienda", "Desayuno", "Almuerzo"], minutos: 3,
+    ing: [
+      { food: "skyr", ajusta: "p", qty: 200 },
+      { food: "avena", ajusta: "c", qty: 35 },
+      { food: "nueces", ajusta: "g", qty: 12 },
+      { food: "arandanos", qty: 80 },
+    ],
+    pasos: ["Capas de skyr, avena y fruta.",
+            "Nueces troceadas por encima.",
+            "Canela en vez de azúcar."] },
+
+  { id: "tofu-salteado", nombre: "Tofu salteado con arroz", emoji: "🧊",
+    comidas: ["Comida", "Cena"], minutos: 20,
+    ing: [
+      { food: "tofu", ajusta: "p", qty: 200 },
+      { food: "arroz", ajusta: "c", qty: 65 },
+      { food: "aceite", ajusta: "g", qty: 10 },
+      { food: "brocoli", qty: 150 },
+      { food: "zanahoria", qty: 60 },
+    ],
+    pasos: ["Escurre bien el tofu y dóralo en dados a fuego fuerte sin tocarlo mucho.",
+            "Saca el tofu, saltea las verduras 5 min y júntalo.",
+            "Salsa de soja al final; cuenta poco pero sala, así que no añadas más."] },
+
+  { id: "hamburguesa-casera", nombre: "Hamburguesa casera con patata", emoji: "🍔",
+    comidas: ["Comida", "Cena"], minutos: 25,
+    ing: [
+      { food: "carnePicada5", ajusta: "p", qty: 160 },
+      { food: "patata", ajusta: "c", qty: 250 },
+      { food: "aceite", ajusta: "g", qty: 8 },
+      { food: "lechuga", qty: 40 },
+      { food: "tomate", qty: 60 },
+    ],
+    pasos: ["Patata en gajos al horno, 25 min a 210°.",
+            "Forma la hamburguesa sin apretarla y a la plancha muy caliente, 3 min por lado.",
+            "Sin pan sale mejor de macros; con pan, descuéntalo de la patata."] },
+
+  { id: "pulpo-patata", nombre: "Pulpo con patata", emoji: "🐙",
+    comidas: ["Comida", "Cena"], minutos: 15,
+    ing: [
+      { food: "pulpo", ajusta: "p", qty: 200 },
+      { food: "patata", ajusta: "c", qty: 250 },
+      { food: "aceite", ajusta: "g", qty: 10 },
+    ],
+    pasos: ["Patata cocida en rodajas gruesas.",
+            "Pulpo ya cocido, cortado y templado por encima.",
+            "Pimentón, sal gorda y el aceite medido."] },
+];
+
+/* Escala una receta para que cuadre con los macros de UNA comida concreta.
+   No es una regla de tres sobre el total: eso mantendría el reparto de la
+   receta original y lo que hace falta es al revés, respetar el reparto de TU
+   comida. Se resuelve por iteración — ajustar la proteína cambia los hidratos
+   que aporta ese alimento, y al revés — pero converge en tres o cuatro
+   vueltas porque cada ingrediente domina claramente un macro. */
+/* Margen por macro de una receta ajustada, en gramos. 5 g es lo que cabe en
+   el redondeo a 5 g de las cantidades sin que signifique nada; por encima,
+   el reparto ya no es el de tu comida. */
+const MARGEN_MACRO_G = 5;
+
+function ajustarReceta(receta, objetivo, cat) {
+  const base = receta.ing.map((x) => ({ ...x, f: cat[x.food] })).filter((x) => x.f);
+  if (base.length !== receta.ing.length) return null;   // falta algún alimento
+
+  /* Lo que aportan los ingredientes que NO se tocan. */
+  const fijos = { kcal: 0, p: 0, c: 0, g: 0 };
+  for (const x of base) {
+    if (x.ajusta) continue;
+    const k = x.unidades ? x.qty : x.qty / 100;
+    for (const m of ["kcal", "p", "c", "g"]) fijos[m] += x.f[m] * k;
+  }
+
+  const cant = {};
+  for (const x of base) if (x.ajusta) cant[x.food] = x.qty;
+
+  for (let vuelta = 0; vuelta < 6; vuelta++) {
+    for (const macro of ["p", "c", "g"]) {
+      const mio = base.find((x) => x.ajusta === macro);
+      if (!mio) continue;
+      /* Cuánto de ese macro ya ponen los demás (fijos + los otros ajustables). */
+      let otros = fijos[macro];
+      for (const x of base) {
+        if (!x.ajusta || x.food === mio.food) continue;
+        otros += x.f[macro] * (x.unidades ? cant[x.food] : cant[x.food] / 100);
+      }
+      const falta = objetivo[macro] - otros;
+      const porUnidad = mio.unidades ? mio.f[macro] : mio.f[macro] / 100;
+      if (porUnidad <= 0) continue;
+      /* Nunca por debajo de un tercio ni por encima del triple de la receta
+         original: fuera de ahí ya no es ese plato, es otra cosa. */
+      const bruto = falta / porUnidad;
+      cant[mio.food] = Math.min(mio.qty * 3, Math.max(mio.qty / 3, bruto));
+    }
+  }
+
+  /* Redondeo al final, y los macros se recalculan CON lo redondeado: si no,
+     los números de la ficha no cuadrarían con lo que pesas de verdad. */
+  const ing = base.map((x) => {
+    if (!x.ajusta) return { ...x, qtyFinal: x.qty };
+    let q = cant[x.food];
+    q = x.unidades ? Math.max(1, Math.round(q)) : q < 50 ? Math.round(q) : Math.round(q / 5) * 5;
+    return { ...x, qtyFinal: q };
+  });
+
+  const total = { kcal: 0, p: 0, c: 0, g: 0 };
+  for (const x of ing) {
+    const k = x.unidades ? x.qtyFinal : x.qtyFinal / 100;
+    for (const m of ["kcal", "p", "c", "g"]) total[m] += x.f[m] * k;
+  }
+  const desvio = {
+    kcal: total.kcal - objetivo.kcal, p: total.p - objetivo.p,
+    c: total.c - objetivo.c, g: total.g - objetivo.g,
+  };
+  /* Nota de ajuste: cuanto más lejos, peor encaja esta receta en esta comida. */
+  const err = Math.abs(desvio.kcal) / Math.max(objetivo.kcal, 1) * 100
+            + Math.abs(desvio.p) * 1.6 + Math.abs(desvio.c) * 0.5 + Math.abs(desvio.g) * 0.9;
+  return { ing, total, desvio, err };
+}
+
+/* Las recetas que encajan en una comida, ya ajustadas y ordenadas de mejor a
+   peor encaje. Se filtran por el nombre de la comida porque un salmón al horno
+   no es un desayuno por mucho que los macros cuadren. */
+function recetasPara(meal, objetivo, cat) {
+  if (!objetivo || !objetivo.kcal) return [];
+  return RECETAS
+    .filter((r) => r.comidas.includes(meal))
+    .map((r) => {
+      const aj = ajustarReceta(r, objetivo, cat);
+      return aj ? { receta: r, ...aj } : null;
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.err - b.err);
+}
+
+/* Hoja de recetas para una comida. Lo que se enseña NO son las cantidades de
+   la receta original: son las tuyas, ya recalculadas para los macros de esa
+   comida de tu plan. */
+function RecetasSheet({ meal, objetivo, onClose }) {
+  const [abierta, setAbierta] = useState(null);
+  const lista = useMemo(() => recetasPara(meal, objetivo, catalogoPlan()), [meal, objetivo]);
+
+  const fila = (nombre, valor, obj, dec) => {
+    const r = (v) => (dec ? Math.round(v * 10) / 10 : Math.round(v));
+    const d = r(valor) - r(obj);
+    const fuera = Math.abs(d) > (nombre === "Calorías" ? MARGEN_KCAL : MARGEN_MACRO_G);
+    return (
+      <div key={nombre} className="flex items-center justify-between" style={{ padding: "5px 0" }}>
+        <span style={{ color: C.muted, fontSize: 12.5 }}>{nombre}</span>
+        <span style={{ color: C.dim, fontSize: 12.5, fontVariantNumeric: "tabular-nums" }}>
+          {r(obj)} <span style={{ opacity: .45 }}>→</span>{" "}
+          <span style={{ color: C.chalk, fontWeight: 600 }}>{r(valor)}</span>
+          {d !== 0 && (
+            <span style={{ color: fuera ? C.progAccent : C.dim, marginLeft: 6 }}>
+              {d > 0 ? "+" : ""}{r(d)}
+            </span>
+          )}
+        </span>
+      </div>
+    );
+  };
+
+  return (
+    <div
+      onClick={onClose}
+      style={{ position: "fixed", inset: 0, background: C.scrim, zIndex: 60,
+        display: "flex", alignItems: "flex-end" }}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{ width: "100%", maxHeight: "92vh", overflowY: "auto", background: C.panel,
+          borderRadius: "20px 20px 0 0",
+          padding: `18px 18px calc(18px + env(safe-area-inset-bottom))` }}
+      >
+        <div className="flex items-center justify-between" style={{ marginBottom: 6 }}>
+          <div style={{ color: C.chalk, fontSize: 17, fontWeight: 700 }}>Recetas para {meal.toLowerCase()}</div>
+          <button onClick={onClose} aria-label="Cerrar"
+            style={{ background: "none", border: "none", color: C.muted, fontSize: 22,
+              cursor: "pointer", padding: 0, lineHeight: 1 }}>×</button>
+        </div>
+        <p style={{ color: C.dim, fontSize: 12.5, lineHeight: 1.55, margin: "0 0 16px" }}>
+          Las cantidades ya vienen ajustadas a los{" "}
+          <b style={{ color: C.muted }}>{Math.round(objetivo.kcal)} kcal · {Math.round(objetivo.p)}P{" "}
+          {Math.round(objetivo.c)}C {Math.round(objetivo.g)}G</b> de tu {meal.toLowerCase()}.
+        </p>
+
+        {!lista.length && (
+          <p style={{ color: C.muted, fontSize: 13.5, lineHeight: 1.6 }}>
+            No hay recetas guardadas para esta comida todavía.
+          </p>
+        )}
+
+        {lista.map((x) => {
+          const ab = abierta === x.receta.id;
+          /* "Cuadra" tiene que significar que cuadra TODO. Con el filtro solo
+             en calorías, un batido con +10 g de hidratos se presentaba como
+             perfecto: las calorías salen porque el exceso de hidratos se
+             compensa con menos grasa, y el reparto queda descuadrado sin que
+             se vea. Se enseña el desvío que más se pasa. */
+          const peor = ["p", "c", "g"]
+            .map((m) => ({ m, d: x.desvio[m] }))
+            .sort((a, b) => Math.abs(b.d) - Math.abs(a.d))[0];
+          const kcalFuera = Math.abs(x.desvio.kcal) > MARGEN_KCAL;
+          const macroFuera = Math.abs(peor.d) > MARGEN_MACRO_G;
+          const fuera = kcalFuera || macroFuera;
+          const etiqueta = !fuera
+            ? "cuadra"
+            : kcalFuera
+            ? `${x.desvio.kcal > 0 ? "+" : ""}${Math.round(x.desvio.kcal)}`
+            : `${peor.d > 0 ? "+" : ""}${Math.round(peor.d)}${peor.m.toUpperCase()}`;
+          return (
+            <div key={x.receta.id}
+              style={{ borderTop: `1px solid ${C.line}`, padding: "13px 0" }}>
+              <div className="flex items-center" style={{ gap: 12, cursor: "pointer" }}
+                onClick={() => setAbierta(ab ? null : x.receta.id)}>
+                <span style={{ fontSize: 26, flexShrink: 0 }}>{x.receta.emoji}</span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ color: C.chalk, fontSize: 14.5, fontWeight: 600, lineHeight: 1.3 }}>
+                    {x.receta.nombre}
+                  </div>
+                  <div style={{ color: C.dim, fontSize: 12, marginTop: 2, fontVariantNumeric: "tabular-nums" }}>
+                    {Math.round(x.total.kcal)} kcal · {Math.round(x.total.p)}P {Math.round(x.total.c)}C{" "}
+                    {Math.round(x.total.g)}G · {x.receta.minutos} min
+                  </div>
+                </div>
+                <span style={{ flexShrink: 0, fontSize: 11, fontWeight: 700, padding: "4px 9px",
+                  borderRadius: 999, color: fuera ? C.progAccent : C.dietAccent,
+                  background: `color-mix(in srgb, ${fuera ? C.progAccent : C.dietAccent} 14%, transparent)` }}>
+                  {etiqueta}
+                </span>
+                <span aria-hidden="true" style={{ color: C.dim, fontSize: 15,
+                  transform: ab ? "rotate(90deg)" : "none", transition: "transform .15s" }}>›</span>
+              </div>
+
+              {ab && (
+                <div style={{ paddingTop: 12 }}>
+                  {x.ing.map((ig, i) => (
+                    <div key={i} className="flex items-center justify-between"
+                      style={{ gap: 10, padding: "5px 0" }}>
+                      <span style={{ color: C.chalk, fontSize: 13.5 }}>
+                        {ig.f.name}
+                        {!ig.ajusta && <span style={{ color: C.dim, fontSize: 11.5 }}> · fijo</span>}
+                      </span>
+                      <span style={{ color: C.chalk, fontSize: 13.5, fontWeight: 600,
+                        fontVariantNumeric: "tabular-nums", flexShrink: 0 }}>
+                        {ig.qtyFinal}{ig.unidades ? " ud" : " g"}
+                      </span>
+                    </div>
+                  ))}
+                  <div style={{ borderTop: `1px solid ${C.line}`, margin: "11px 0 6px", paddingTop: 8 }}>
+                    {fila("Calorías", x.total.kcal, objetivo.kcal, false)}
+                    {fila("Proteína", x.total.p, objetivo.p, true)}
+                    {fila("Hidratos", x.total.c, objetivo.c, true)}
+                    {fila("Grasa", x.total.g, objetivo.g, true)}
+                  </div>
+                  <ol style={{ color: C.muted, fontSize: 12.5, lineHeight: 1.6, margin: "12px 0 0",
+                    paddingLeft: 18 }}>
+                    {x.receta.pasos.map((p, i) => <li key={i} style={{ marginBottom: 5 }}>{p}</li>)}
+                  </ol>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 /* Tira de días del plan. Sirve para DOS cosas a la vez, y es la razón de que
    exista: consultar qué toca cualquier otro día sin tocar lo de hoy, y fijar
    qué día del plan toca hoy (lo que antes hacía el botón "Cambiar", que solo
@@ -10102,6 +10555,7 @@ function MealCard({
   hora,
 }) {
   const [swapping, setSwapping] = useState(null);
+  const [verRecetas, setVerRecetas] = useState(false);
   const extras = items.filter((it) => !it.planKey);
   const checkedKeys = new Set(items.filter((it) => it.planKey).map((it) => it.planKey));
   const planTotal = planEntries.reduce((a, e) => a + e.kcal, 0);
@@ -10148,6 +10602,19 @@ function MealCard({
             )}
           </div>
         </div>
+        {/* Las recetas solo tienen sentido si esta comida tiene un objetivo
+            escrito: sin plan no hay macros que cuadrar. */}
+        {!soloLectura && planEntries.length > 0 && (
+          <button
+            onClick={() => setVerRecetas(true)}
+            aria-label={`Recetas para ${meal}`}
+            style={{ background: "transparent", border: `1px solid ${C.line2}`,
+              borderRadius: 999, padding: "7px 11px", color: C.muted, fontSize: 12,
+              fontWeight: 600, cursor: "pointer", fontFamily: FONT, flexShrink: 0 }}
+          >
+            🍳 Recetas
+          </button>
+        )}
         {!soloLectura && (
         <button
           onClick={onAdd}
@@ -10224,6 +10691,18 @@ function MealCard({
           </button>
         </div>
       ))}
+
+      {verRecetas && (
+        <RecetasSheet
+          meal={meal}
+          objetivo={planEntries.reduce(
+            (a, e) => ({ kcal: a.kcal + e.kcal, p: a.p + e.protein,
+                         c: a.c + e.carbs, g: a.g + e.fat }),
+            { kcal: 0, p: 0, c: 0, g: 0 }
+          )}
+          onClose={() => setVerRecetas(false)}
+        />
+      )}
 
       {swapping && (
         <SwapFoodSheet
